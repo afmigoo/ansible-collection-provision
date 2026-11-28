@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: afmigoo
-  description: Base setup of a Debian or Ubuntu box (wait for it, DNS, packages)
+  description: Base setup of a Debian or Ubuntu box (wait for it, packages)
   license: MIT
   min_ansible_version: "2.17"
   platforms:

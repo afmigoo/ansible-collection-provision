@@ -10,7 +10,9 @@ files_enable: false
 #     mode: "0600"                                   # default 0600
 #     create_dirs: false                             # true: create its missing directories (owner, group, dir_mode)
 #     dir_mode: "0755"                               # mode of the directories create_dirs makes
-# Each entry has exactly one of src (copied; plain, ansible-vault or sops-encrypted), template (a Jinja template on
-# the control machine, plain or ansible-vault encrypted) or content (an inline string). Sops files are written as
-# `sops decrypt` prints them, see the README.
+# Each entry has exactly one of src (copied; plain or ansible-vault encrypted), template (a Jinja template on the
+# control machine, plain or ansible-vault encrypted) or content (an inline string).
+# Every files_list__<name> list is put on the host too. The lists are merged with community.general.merge_variables
+# in name order (files_list first, then the files_list__* lists sorted by name); of the entries with the same dest the
+# last one wins as a whole.
 files_list: []

@@ -5,10 +5,16 @@ harden_enable: false
 # First line of every templated file
 harden_managed_header: Managed by Ansible (afmigoo.provision.harden), local changes will be overwritten
 
+harden_enable_dns: true
 harden_enable_ipv6_disable: true
 harden_enable_os: true
 harden_enable_ssh: true
 harden_enable_ufw: true
+
+# Written to a systemd-resolved drop-in; skipped on hosts without systemd-resolved
+harden_dns_servers:
+  - 1.1.1.1
+  - 8.8.8.8
 
 # Reboot when the kernel command line changed (needed for IPv6 to go away)
 harden_reboot: true

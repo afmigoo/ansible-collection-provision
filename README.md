@@ -9,19 +9,35 @@ Ansible collection to provision, set up and harden Debian (12, 13) and Ubuntu
 
 | Role | What it does |
 |------|--------------|
-| `afmigoo.provision.base` | Waits for the host, sets DNS servers for systemd-resolved, installs base packages (plus `base_extra_packages`), optionally upgrades |
-| `afmigoo.provision.harden` | IPv6 off (GRUB drop-in, reboots), `devsec.hardening.os_hardening` and `ssh_hardening`, ufw deny-by-default with ssh and extra ports allowed. Tune the devsec roles with their own `os_*` / `ssh_*` variables |
+| `afmigoo.provision.base` | Waits for the host, installs base packages (`base_packages` plus every `base_packages__<name>` list), optionally upgrades |
+| `afmigoo.provision.harden` | DNS servers for systemd-resolved, IPv6 off (GRUB drop-in, reboots), `devsec.hardening.os_hardening` and `ssh_hardening`, ufw deny-by-default with ssh and extra ports allowed. Tune the devsec roles with their own `os_*` / `ssh_*` variables |
 | `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering |
 | `afmigoo.provision.agent_sandbox` | `agent` user without sudo, with a private home, rootless podman, a git SSH key and the context shared by coding agents in `~/.agents` (global rules, skills, commands); installs no agent |
 | `afmigoo.provision.claude_sandbox` | Claude Code for the agent user: pinned install, `settings.json`, plugins, links to `~/.agents` |
 | `afmigoo.provision.opencode_sandbox` | opencode for the agent user: pinned binary, `opencode.json`, links to `~/.agents` |
 | `afmigoo.provision.vagrant_session` | Vagrant without root (vagrant-libvirt in each user's libvirt session) for `vagrant_session_users`; Debian only |
-| `afmigoo.provision.files` | Puts files on the host (`files_list`): copied (plain, ansible-vault or sops-encrypted), rendered from templates or inline content |
+| `afmigoo.provision.files` | Puts files on the host (`files_list` plus every `files_list__<name>` list): copied (plain or ansible-vault encrypted), rendered from templates or inline content |
 
 Every role is opt-in: it does nothing unless `<role>_enable: true`, and has
 `<role>_enable_<subsystem>` toggles for its parts. Options are documented in
 each role's `meta/argument_specs.yml` (`ansible-doc -t role afmigoo.provision.<role>`).
 Each role also has a `verification` entry point (`tasks_from: verification`).
+
+`base_packages` and `files_list` take additions from several places: every
+variable named `base_packages__<name>` or `files_list__<name>` (e.g. in a group's
+vars) is added to them, so nobody has to restate the defaults. The lists are
+merged with `community.general.merge_variables` in name order: the plain
+variable first, then the `__<name>` ones sorted by name. Of `files_list` entries
+with the same `dest` the last one wins as a whole.
+
+```yaml
+# group_vars/agents.yml
+base_packages__agent: [fish, jq, ripgrep]
+files_list__agent:
+  - content: "set -g mouse on\n"
+    dest: /etc/tmux.conf
+    mode: "0644"
+```
 
 ### Playbooks
 
@@ -96,11 +112,11 @@ expect its user (`agent_sandbox_user`, default `agent`) and `~/.agents`, so run
 bash and fish.
 
 `agent_sandbox` installs only the packages it needs itself (git, ssh-keygen,
-acl, rsync). Put more tools for the agent in `base_extra_packages`, which the
-`*_from_scratch` playbooks install with base:
+acl, rsync). Put more tools for the agent in a `base_packages__<name>` list,
+which the `*_from_scratch` playbooks install with base:
 
 ```yaml
-base_extra_packages: [fish, jq, ripgrep, make, gh, python3-venv, pipx]
+base_packages__agent: [fish, jq, ripgrep, make, gh, python3-venv, pipx]
 ```
 
 The shared context:
@@ -186,16 +202,16 @@ host's own subnet. No playbook runs it; add it to your own after `agent_sandbox`
 ### Files
 
 The `*_from_scratch` playbooks and `basic_hardening` and `podman_lab` end with
-`afmigoo.provision.files`, which puts `files_list` on the host (nothing when the
-list is empty). Each entry has exactly one of `src` (a file copied from the
-control machine: plain, ansible-vault encrypted or sops-encrypted, told apart by
-content), `template` (a Jinja template on the control machine, plain or
+`afmigoo.provision.files`, which puts `files_list` and the `files_list__<name>`
+lists on the host (nothing when they are empty). Each entry has exactly one of
+`src` (a file copied from the control machine, plain or ansible-vault
+encrypted), `template` (a Jinja template on the control machine, plain or
 ansible-vault encrypted) or `content` (an inline string).
 
 ```yaml
 files_list:
   - src: "{{ inventory_dir }}/../files/app.env"   # absolute path on the control machine
-    dest: /etc/app/app.env                         # absolute file path (no directory or symlink); its directory must exist
+    dest: /etc/app/app.env                         # absolute, normalized file path (no directory or symlink); its directory must exist
     owner: root                                    # default root
     group: root                                    # default root
     mode: "0600"                                   # default 0600
@@ -205,29 +221,24 @@ files_list:
     dir_mode: "0755"                               # default 0755
   - content: "inline\n"
     dest: /etc/app/notes.txt
+  - content: "{{ lookup('community.sops.sops', inventory_dir ~ '/../files/secret.env', rstrip=false) }}"
+    dest: /etc/app/secret.env                      # sops: rstrip=false keeps the trailing newline
 ```
 
 `src` and `template` have to be absolute because a collection playbook resolves
 relative paths inside the installed collection. Vault-encrypted sources and
-templates need a vault password (`--ask-vault-pass`); sops-encrypted sources need
-the `sops` binary and the key to decrypt them on the control machine (e.g.
-`SOPS_AGE_KEY_FILE`). Templates are rendered with `lstrip_blocks` and can't be
-sops-encrypted. `create_dirs` only creates directories that are missing and never
-changes existing ones.
+templates need a vault password (`--ask-vault-pass`). The role doesn't decrypt
+sops files itself; set `content` from the `community.sops.sops` lookup (install
+`community.sops` and the `sops` binary on the control machine). Templates are
+rendered with `lstrip_blocks`. `create_dirs` only creates directories that are
+missing and never changes existing ones.
 
-- A sops file reaches the host as `sops decrypt` prints it. Its format comes
-  from the file extension, and yaml, json, dotenv and ini files are parsed and
-  written out again: same data, not always the same bytes (quotes, indentation,
-  YAML 1.1 values such as `0012`). For byte-exact content encrypt with
-  `--input-type binary` and keep an extension sops doesn't parse (e.g. `.conf`).
-- Every sops-encrypted source is decrypted. To put the encrypted file itself on
-  the host, wrap it in ansible-vault.
 - The role checks the sources, owners, groups and destination directories
   before copying, creates new files with their owner and mode before writing
   content, and never shows diffs (`--diff`), so decrypted content stays out of
-  the output. If a copy fails (e.g. no sops key or vault password), the files
-  that run created are removed again; files that existed before may already
-  have their new content.
+  the output. If a copy fails (e.g. no vault password), the files that run
+  created are removed again; files that existed before may already have their
+  new content.
 
 ### Vagrant
 
@@ -281,9 +292,9 @@ make destroy                # clean up after an interrupted run
 Scenarios run sequentially, so a test never uses more than one scenario's four
 VMs (4 vCPU, 6 GiB) at a time. Don't pass `--workers` above 1 on a small host.
 
-`files` copies plain, vault and sops-encrypted fixtures and checks their
-contents, so it needs the `sops` binary on the control machine. Its fixtures in `extensions/molecule/fixtures/` (an age key and a vault password)
-are throwaway test secrets, allowlisted for gitleaks in `.gitleaks.toml`.
+`files` copies plain and vault-encrypted fixtures and checks their contents. The
+vault password in `extensions/molecule/fixtures/` is a throwaway test secret,
+allowlisted for gitleaks in `.gitleaks.toml`.
 
 The agent scenarios clone a skill and a plugin marketplace from GitHub, so they
 need network access.

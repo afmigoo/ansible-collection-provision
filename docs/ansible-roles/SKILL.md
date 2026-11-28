@@ -7,7 +7,7 @@ description: Conventions for writing Ansible roles - variable prefixes, role lay
 
 General standards for creating Ansible roles.
 
-## Variable Naming (3-tier)
+## Variable Naming
 
 - **Configurable vars**: `<prefix>_*` — settable by the user, defined in
   `defaults/main.yml` or passed via `--extra-vars`. The prefix is the role
@@ -20,6 +20,16 @@ General standards for creating Ansible roles.
 - **Local task vars**: `__<prefix>_*` — loop vars (used with
   `loop_control.loop_var`), `register:` vars, task-scoped temporaries. Never
   used outside the task that defines them.
+
+- **Additive vars**: `<var>__<name>` — for a configurable var that is expected
+  to get additions from several sources (other roles, inventory groups), e.g.
+  `base_packages__agent: [fish]` next to `base_packages`. The role merges `<var>`
+  and every `<var>__<name>` with
+  `lookup('community.general.merge_variables', '^<var>(__.+)?$', pattern_type='regex')`:
+  matching names are sorted, so `<var>` comes first and the others follow in
+  name order; lists are appended. argument_specs can't declare the prefixed
+  vars, so describe the convention in `<var>`'s description. `base` and `files`
+  use it; decide case by case for other roles.
 
 ## Directory Structure
 
@@ -87,6 +97,8 @@ dry-run:
 - **Private subtask files** live in underscore-prefixed subdirectories
   (e.g. `_preparation/`, `_main/`). Name these after the domain concern
   they handle.
+- A part that is a single task may stay inline in `main.yml` (with its
+  `<prefix>_enable_<part>` condition and tags) instead of its own file.
 - Use `import_tasks` for always-run subtasks, `include_role` for cross-role
   dependencies, `include_tasks` for conditional/dynamic inclusion.
 - Wrap related tasks in `block:` for logical grouping and error isolation.

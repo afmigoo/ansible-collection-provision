@@ -11,7 +11,7 @@ agent_sandbox_enable_context: true
 
 agent_sandbox_user: agent
 agent_sandbox_home: "/home/{{ agent_sandbox_user }}"
-# Login shell; another shell than bash needs its package, e.g. base_extra_packages: [fish]
+# Login shell; another shell than bash needs its package, e.g. base_packages__agent: [fish]
 agent_sandbox_shell: /bin/bash
 
 # Global rules for every agent, ~/.agents/AGENTS.md: inline text, or the absolute path of a Jinja template on the

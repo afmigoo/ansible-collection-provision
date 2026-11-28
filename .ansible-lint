@@ -3,5 +3,3 @@ profile: production
 exclude_paths:
   - .ansible/
   - .git/
-  # sops-encrypted test fixtures, their layout belongs to sops
-  - extensions/molecule/fixtures/files/

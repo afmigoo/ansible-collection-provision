@@ -1,5 +1,5 @@
 ---
-# Only what this role itself uses; more tools go in base_extra_packages
+# Only what this role itself uses; more tools go in a base_packages__<name> list (afmigoo.provision.base)
 - name: Install the agent sandbox packages
   ansible.builtin.apt:
     name:
@@ -26,7 +26,7 @@
     that: __agent_sandbox_shell_stat.stat.exists or ansible_check_mode
     fail_msg: >-
       agent_sandbox_shell {{ agent_sandbox_shell }} doesn't exist; install its package first, e.g. with
-      base_extra_packages: [{{ agent_sandbox_shell | basename }}] (afmigoo.provision.base)
+      base_packages__agent: [{{ agent_sandbox_shell | basename }}] (afmigoo.provision.base)
     quiet: true
 
 # No groups are managed: a new user gets no supplementary groups, so no sudo, and other roles (e.g. vagrant_session)

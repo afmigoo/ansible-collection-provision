@@ -2,27 +2,19 @@
 # Master gate, the role does nothing unless enabled
 base_enable: false
 
-# First line of every templated file
-base_managed_header: Managed by Ansible (afmigoo.provision.base), local changes will be overwritten
-
 base_enable_wait: true
-base_enable_dns: true
 base_enable_packages: true
 
 # wait_for_connection timeout in seconds (a fresh cloud server may still be booting)
 base_wait_timeout: 300
 
-# Written to a systemd-resolved drop-in; skipped on hosts without systemd-resolved
-base_dns_servers:
-  - 1.1.1.1
-  - 8.8.8.8
-
+# Installed together with every base_packages__<name> list (e.g. base_packages__agent: [fish]), so other roles and
+# inventory groups can add packages without restating these. Merged with community.general.merge_variables in name
+# order: base_packages first, then the base_packages__* lists sorted by name
 base_packages:
   - curl
   - wget
   - htop
   - tmux
-# Installed together with base_packages, so adding packages doesn't mean restating the defaults
-base_extra_packages: []
 # Run a safe `apt upgrade` of everything installed
 base_upgrade: false

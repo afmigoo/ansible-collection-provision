@@ -3,8 +3,8 @@ argument_specs:
   main:
     short_description: Harden a Debian or Ubuntu box
     description:
-      - Disables IPv6 on the kernel command line, applies devsec.hardening.os_hardening and ssh_hardening and
-        enables ufw with deny-by-default incoming.
+      - Points systemd-resolved at fixed DNS servers, disables IPv6 on the kernel command line, applies
+        devsec.hardening.os_hardening and ssh_hardening and enables ufw with deny-by-default incoming.
       - Any other ssh_* / os_* variable of the devsec roles can be set directly.
       - The first run reboots the host when the kernel command line changes.
     author: afmigoo
@@ -17,6 +17,15 @@ argument_specs:
         type: str
         default: Managed by Ansible (afmigoo.provision.harden), local changes will be overwritten
         description: Comment written at the top of every templated file.
+      harden_enable_dns:
+        type: bool
+        default: true
+        description: Configure DNS servers for systemd-resolved (skipped when it is not installed).
+      harden_dns_servers:
+        type: list
+        elements: str
+        default: [1.1.1.1, 8.8.8.8]
+        description: DNS servers for systemd-resolved.
       harden_enable_ipv6_disable:
         type: bool
         default: true
@@ -93,10 +102,19 @@ argument_specs:
   verification:
     short_description: Verify the hardening
     description:
-      - Checks the sshd config, that ufw is active and has a rule for every extra port and protocol, that IPv6 is
-        off and that the devsec OS hardening applied.
+      - Checks the sshd config, name resolution and the systemd-resolved DNS drop-in, that ufw is active and has a rule
+        for every extra port and protocol, that IPv6 is off and that the devsec OS hardening applied.
     author: afmigoo
     options:
+      harden_enable_dns:
+        type: bool
+        default: true
+        description: Expect the DNS drop-in when systemd-resolved is installed.
+      harden_dns_servers:
+        type: list
+        elements: str
+        default: [1.1.1.1, 8.8.8.8]
+        description: DNS servers the drop-in must list.
       harden_enable_os:
         type: bool
         default: true

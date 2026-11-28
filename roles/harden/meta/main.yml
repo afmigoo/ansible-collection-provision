@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: afmigoo
-  description: Harden a Debian or Ubuntu box (IPv6 off, SSH hardening, ufw)
+  description: Harden a Debian or Ubuntu box (DNS, IPv6 off, OS and SSH hardening, ufw)
   license: MIT
   min_ansible_version: "2.17"
   platforms:

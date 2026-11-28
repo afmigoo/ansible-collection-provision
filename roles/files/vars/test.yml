@@ -1,7 +1,7 @@
 ---
 # Test vars for the Molecule scenario, loaded with vars_from: test; the role itself never loads them
 files_enable: true
-# The scenario's fixtures, sops- and vault-encrypted with the throwaway keys in extensions/molecule/fixtures/
+# The scenario's fixtures, vault-encrypted with the throwaway password in extensions/molecule/fixtures/
 _files_test_fixtures: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/../fixtures/files"
 files_list:
   - src: "{{ _files_test_fixtures }}/plain.txt"
@@ -9,14 +9,6 @@ files_list:
     mode: "0644"
   - src: "{{ _files_test_fixtures }}/vault.txt"
     dest: /etc/molecule-vault.txt
-  - src: "{{ _files_test_fixtures }}/sops.yaml"
-    dest: /etc/molecule-sops.yaml
-  - src: "{{ _files_test_fixtures }}/sops.env"
-    dest: /etc/molecule-sops.env
-    group: adm
-    mode: "0640"
-  - src: "{{ _files_test_fixtures }}/sops.conf"
-    dest: /etc/molecule-sops.conf
   # lstrip_blocks strips the indented block tags, so it renders to "line 1\nline 2\n"
   - template: "{{ _files_test_fixtures }}/template.txt.j2"
     dest: /etc/molecule-template.txt
@@ -27,6 +19,17 @@ files_list:
     mode: "0640"
     create_dirs: true
     dir_mode: "0750"
+  # Replaced by files_list__test_b below
+  - content: "overridden\n"
+    dest: /etc/molecule-changed.txt
+    group: adm
+    mode: "0640"
+# Merged after files_list in name order: the last entry for a dest wins as a whole (no group adm from the ones before)
+files_list__test_a:
+  - content: "overridden too\n"
+    dest: /etc/molecule-changed.txt
+    group: adm
+files_list__test_b:
   # prepare.yml writes this file first with other content and mode; the role must overwrite both
   - content: "desired content\n"
     dest: /etc/molecule-changed.txt

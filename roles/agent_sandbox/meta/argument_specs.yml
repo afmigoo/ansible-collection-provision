@@ -6,7 +6,8 @@ argument_specs:
       - Creates the agent user without sudo, with a private home and rootless podman (via afmigoo.provision.podman), its
         git SSH key and the shared agent context in ~/.agents (AGENTS.md, skills/, commands/). Installs no agent;
         afmigoo.provision.claude_sandbox and afmigoo.provision.opencode_sandbox do, and link the shared context.
-      - Installs only the packages it needs itself; add tools with base_extra_packages (afmigoo.provision.base).
+      - Installs only the packages it needs itself; add tools with a base_packages__<name> list
+        (afmigoo.provision.base), e.g. base_packages__agent.
       - The git SSH key is generated on the host when missing and never leaves it; its public key is printed at the
         end, to be added to git hosts by hand.
       - Global rules, commands and agent_sandbox_files are written by afmigoo.provision.files.
@@ -40,7 +41,7 @@ argument_specs:
         type: str
         default: /bin/bash
         description:
-          - Login shell of the agent; it must exist on the host (e.g. base_extra_packages [fish] for /usr/bin/fish).
+          - Login shell of the agent; it must exist on the host (e.g. fish in base_packages__agent for /usr/bin/fish).
           - ~/.local/bin is put on the PATH of bash (by the stock ~/.profile) and fish (a conf.d snippet).
       agent_sandbox_global_rules:
         type: str
@@ -96,7 +97,7 @@ argument_specs:
             description: Content of the command file. Set content or src.
           src:
             type: str
-            description: Absolute path of the command file on the control machine (plain, ansible-vault or sops).
+            description: Absolute path of the command file on the control machine (plain or ansible-vault encrypted).
       agent_sandbox_files:
         type: list
         elements: dict

@@ -13,7 +13,7 @@ per agent, and everything personal (rules, memories, skills, configs, extra tool
   - The login shell is `agent_sandbox_shell`, default `/bin/bash` (was fish). `~/.local/bin` is on the PATH of bash
     (the stock `~/.profile`) and fish (a conf.d snippet).
   - It installs only git, ca-certificates, openssh-client, acl and rsync. The other tools (fish, tmux, vim, jq,
-    ripgrep, gh, glab, age, pipx, ...) go in `base_extra_packages`.
+    ripgrep, gh, glab, age, pipx, ...) go in a `base_packages__<name>` list, e.g. `base_packages__agent`.
   - It no longer resets the agent's groups. It fails when the agent may run sudo.
 - New role `claude_sandbox`: installs Claude Code (`claude_sandbox_version`, also `latest`), writes
   `~/.claude/settings.json` from `claude_sandbox_settings` (no default content), links `~/.claude/CLAUDE.md`,
@@ -27,9 +27,22 @@ per agent, and everything personal (rules, memories, skills, configs, extra tool
 - Playbooks (breaking): `agent_sandbox` is gone. `claude_sandbox` and `opencode_sandbox` run agent_sandbox and one
   agent on a prepared host; `claude_sandbox_from_scratch` and `opencode_sandbox_from_scratch` add base, harden and
   files for a fresh host. `verify` covers the new roles.
-- `files`: an entry can be a `template` (rendered on the control machine; vault-encrypted templates work, sops ones are
-  rejected) or inline `content` instead of `src`; `create_dirs` (with `dir_mode`) creates missing directories.
-- `base`: `base_extra_packages` are installed together with `base_packages`.
+- `files` (breaking): sops support is gone, and with it the `community.sops` dependency. A sops-encrypted `src` is now
+  copied as it is, still encrypted; set `content` from the `community.sops.sops` lookup instead:
+  `content: "{{ lookup('community.sops.sops', path, rstrip=false) }}"` (`rstrip=false` keeps the trailing newline;
+  install `community.sops` and `sops` on the control machine).
+  `src` and `template` must be files on the control machine, and `dest` a normalized path (no trailing slash, `//`,
+  `.` or `..`).
+- `files`: an entry can be a `template` (rendered on the control machine, plain or vault-encrypted) or inline `content`
+  instead of `src`; `create_dirs` (with `dir_mode`) creates missing directories. Every `files_list__<name>` list is
+  added to `files_list` (merged with `community.general.merge_variables`, in name order after `files_list`); of the
+  entries with the same `dest` the last one wins as a whole (it was an error).
+- `base`: every `base_packages__<name>` list is installed together with `base_packages` (merged the same way), so
+  roles and inventory groups can add packages without restating the defaults.
+- `base` and `harden` (breaking): the systemd-resolved DNS drop-in moved from base to harden: `base_enable_dns` and
+  `base_dns_servers` are now `harden_enable_dns` and `harden_dns_servers` (tag `harden_dns`, was `base_dns`), and
+  `base_managed_header` is gone (base templates nothing any more; the drop-in uses `harden_managed_header`). Name
+  resolution is checked by harden's verification, not base's.
 
 ### Migrating from 0.4
 
@@ -40,11 +53,14 @@ per agent, and everything personal (rules, memories, skills, configs, extra tool
 | `agent_sandbox_enable_opencode`, `agent_sandbox_opencode_version` | `opencode_sandbox_enable`, `opencode_sandbox_version` |
 | `agent_sandbox_enable_vagrant` | `vagrant_session_enable` with `vagrant_session_users: [agent]` |
 | `agent_sandbox_enable_configs` | `agent_sandbox_enable_context`, plus `claude_sandbox_settings` and `opencode_sandbox_config` |
-| `agent_sandbox_packages` | `base_extra_packages` (the role installs its own few) |
+| `agent_sandbox_packages` | a `base_packages__<name>` list, e.g. `base_packages__agent` (the role installs its own few) |
 | `agent_sandbox_host_kind`, `agent_sandbox_server_description`, `agent_sandbox_rebuild_description` | your own `agent_sandbox_global_rules_template` |
 | built-in global rules, memories, `/remember`, `ansible-roles` skill | `agent_sandbox_global_rules(_template)`, `agent_sandbox_files`, `agent_sandbox_commands`, `agent_sandbox_skills` |
 | `agent_sandbox_enable_sops`, `agent_sandbox_sops_version` | removed |
-| fish login shell | `agent_sandbox_shell: /usr/bin/fish` and `fish` in `base_extra_packages` |
+| fish login shell | `agent_sandbox_shell: /usr/bin/fish` and `base_packages__agent: [fish]` |
+| `base_enable_dns`, `base_dns_servers` (tag `base_dns`) | `harden_enable_dns`, `harden_dns_servers` (tag `harden_dns`) |
+| `base_managed_header` | removed (`harden_managed_header` heads the DNS drop-in) |
+| sops-encrypted `src` in `files_list` | `content: "{{ lookup('community.sops.sops', path, rstrip=false) }}"` |
 
 On a host provisioned with 0.4, `~/.claude/CLAUDE.md`, `~/.claude/skills`, `~/.claude/commands`,
 `~/.config/opencode/AGENTS.md` and `~/.config/opencode/commands` are real files and directories, and the agent roles

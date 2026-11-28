@@ -9,6 +9,26 @@
       failed_when: false
       check_mode: false
 
+    - name: Check name resolution
+      ansible.builtin.command: getent hosts deb.debian.org
+      register: __harden_resolve
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+      when: harden_enable_dns | bool
+
+    - name: Read the DNS drop-in
+      ansible.builtin.slurp:
+        src: /etc/systemd/resolved.conf.d/dns.conf
+      register: __harden_dns
+      failed_when: false
+      when:
+        - harden_enable_dns | bool
+        - "'systemd-resolved.service' in ansible_facts['services']"
+
     - name: Check ufw status
       ansible.builtin.command: ufw status
       register: __harden_ufw
@@ -38,15 +58,24 @@
       ansible.builtin.assert:
         that:
           - __harden_sshd.rc == 0
+          - __harden_resolve.rc == 0
+          - _harden_dns_ok | bool
           - "not (harden_enable_ufw | bool) or 'Status: active' in __harden_ufw.stdout"
           - not (harden_enable_ufw | bool) or __harden_ufw_boot.status.UnitFileState | default('') == 'enabled'
           - not (harden_enable_ipv6_disable | bool) or __harden_ipv6.stdout | trim | length == 0
           - not (harden_enable_os | bool) or __harden_sysctl.stat.exists
         fail_msg: >-
-          sshd -t rc={{ __harden_sshd.rc }}; ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }},
+          sshd -t rc={{ __harden_sshd.rc }}; DNS lookup rc={{ __harden_resolve.rc }}; DNS drop-in
+          {{ 'n/a' if __harden_dns is skipped else 'ok' if _harden_dns_ok | bool else 'lacks ' ~ _harden_dns_line }};
+          ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }},
           at boot: {{ __harden_ufw_boot.status.UnitFileState | default('n/a') }};
           IPv6 addresses present: {{ __harden_ipv6.stdout | trim | length > 0 }};
           devsec sysctl drop-in present: {{ __harden_sysctl.stat.exists }}
+      vars:
+        _harden_dns_line: "DNS={{ harden_dns_servers | join(' ') }}"
+        _harden_dns_ok: >-
+          {{ __harden_dns is skipped
+             or _harden_dns_line in (__harden_dns.content | default('') | b64decode).splitlines() }}
 
     # `ufw status` starts each rule line with port/proto, or just the port for proto any
     - name: Assert the extra port rules

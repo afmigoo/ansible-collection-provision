@@ -3,11 +3,10 @@ argument_specs:
   main:
     short_description: Copy files to the host
     description:
-      - Puts files on the host, copied from the control machine (plain, ansible-vault encrypted or sops-encrypted; the
-        format is detected from its content), rendered from a Jinja template on the control machine (plain or
-        ansible-vault encrypted) or written from an inline string.
-      - Sops-encrypted sources are decrypted with the community.sops lookup, which needs the sops binary and the
-        decryption key on the control machine. Vault-encrypted sources and templates need a vault password.
+      - Puts files on the host, copied from the control machine (plain or ansible-vault encrypted), rendered from a
+        Jinja template on the control machine (plain or ansible-vault encrypted) or written from an inline string.
+      - Vault-encrypted sources and templates need a vault password. For a sops-encrypted file set content from the
+        community.sops.sops lookup (see the README).
       - Checks the sources, owners, groups and destination directories before copying, creates new files with their
         owner and mode before writing content, and never shows diffs.
     author: afmigoo
@@ -20,15 +19,22 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: Files to put on the host. Each entry has exactly one of src, template or content.
+        description:
+          - Files to put on the host. Each entry has exactly one of src, template or content.
+          - Every variable named C(files_list__<name>) (a list of entries like these) is put on the host too, so roles
+            and inventory groups can add files without restating this list. The lists are merged with the
+            community.general.merge_variables lookup, in name order (files_list first, then the files_list__*
+            variables sorted by name).
+          - Of the entries with the same dest the last one wins; it replaces the earlier one as a whole, keys are not
+            merged.
         options:
           src:
             type: str
-            description: Absolute path of a file on the control machine to copy (plain, ansible-vault or sops-encrypted).
+            description: Absolute path of a file on the control machine to copy (plain or ansible-vault encrypted).
           template:
             type: str
             description:
-              - Absolute path of a Jinja template on the control machine (plain or ansible-vault encrypted, not sops).
+              - Absolute path of a Jinja template on the control machine (plain or ansible-vault encrypted).
               - Rendered with lstrip_blocks on, with the host's variables.
           content:
             type: str
@@ -37,7 +43,8 @@ argument_specs:
             type: str
             required: true
             description:
-              - Absolute path of a file on the host (not a directory or symlink). No two entries may share it.
+              - Absolute, normalized path of a file on the host (not a directory or symlink; no trailing slash, // or
+                . and .. parts).
               - Its directory must exist unless create_dirs is true.
           owner:
             type: str
@@ -64,7 +71,7 @@ argument_specs:
   verification:
     short_description: Verify the copied files
     description:
-      - Checks that every file in files_list is on the host with its content, owner, group and mode, by running the
-        copy in check mode.
+      - Checks that every file in files_list and the files_list__<name> lists is on the host with its content, owner,
+        group and mode, by running the copy in check mode.
     author: afmigoo
     options: *files_options

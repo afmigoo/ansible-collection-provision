@@ -1,0 +1,15 @@
+#jinja2: lstrip_blocks: True
+# Agent sandbox
+
+- Host: {{ inventory_hostname }} (hostname {{ ansible_facts['hostname'] }})
+- User: {{ agent_sandbox_user }}, home {{ agent_sandbox_home }}
+- Provisioned by the Ansible collection afmigoo.provision, role agent_sandbox.
+- Shared agent context: ~/.agents (this file, skills/, commands/).
+{% if agent_sandbox_enable_podman | bool %}
+- Rootless podman is set up for {{ agent_sandbox_user }}.
+{% endif %}
+{% if agent_sandbox_enable_ssh_key | bool %}
+- Git SSH key: ~/.ssh/id_ed25519, generated on this host; a git host accepts it once its public key is added there.
+{% endif %}
+
+This file is managed by Ansible and overwritten on every provision; edits here are lost.

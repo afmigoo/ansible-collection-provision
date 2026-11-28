@@ -11,17 +11,16 @@
   loop_control:
     loop_var: __agent_sandbox_dir
 
-# Runs as the agent, so everything it creates belongs to the agent
+# Everything the skills put in ~/.agents/skills belongs to the agent
 - name: Install the skills
   when:
     - agent_sandbox_skills | length > 0
     - _agent_sandbox_user_ready | bool
-  become: true
-  become_user: "{{ agent_sandbox_user }}"
   vars:
     _agent_sandbox_local_skills: "{{ agent_sandbox_skills | selectattr('src', 'defined') | list }}"
     _agent_sandbox_git_skills: "{{ agent_sandbox_skills | selectattr('git', 'defined') | list }}"
-    _agent_sandbox_skill_checkouts: "{{ agent_sandbox_home }}/.cache/agent-sandbox/skills"
+    # Root's, outside the agent's reach, so the agent can't change what is mirrored into its skills
+    _agent_sandbox_skill_checkouts: /var/cache/afmigoo.provision/agent_sandbox/{{ agent_sandbox_user }}/skills
   block:
     - name: Start the list of stale skill files
       ansible.builtin.set_fact:
@@ -31,7 +30,10 @@
       ansible.builtin.copy:
         src: "{{ __agent_sandbox_skill.src | regex_replace('/*$', '/') }}"
         dest: "{{ agent_sandbox_home }}/.agents/skills/{{ __agent_sandbox_skill.name }}/"
+        owner: "{{ agent_sandbox_user }}"
+        group: "{{ agent_sandbox_user }}"
         mode: preserve
+        directory_mode: "0755"
       loop: "{{ _agent_sandbox_local_skills }}"
       loop_control:
         loop_var: __agent_sandbox_skill
@@ -74,6 +76,15 @@
       loop_control:
         loop_var: __agent_sandbox_stale
 
+    - name: Create the git skill checkout directory
+      ansible.builtin.file:
+        path: "{{ _agent_sandbox_skill_checkouts }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      when: _agent_sandbox_git_skills | length > 0
+
     - name: Check out the git skills
       ansible.builtin.git:
         repo: "{{ __agent_sandbox_skill.git }}"
@@ -91,6 +102,7 @@
         argv:
           - rsync
           - --archive
+          - --chown={{ agent_sandbox_user }}:{{ agent_sandbox_user }}
           - --delete
           - --exclude=.git
           - --itemize-changes

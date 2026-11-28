@@ -68,10 +68,17 @@ argument_specs:
             type: str
             default: "0755"
             description: Mode of the directories create_dirs makes, quoted.
+      files_list_merge:
+        type: bool
+        default: true
+        description:
+          - Merge the C(files_list__<name>) variables into files_list. false puts only files_list on the host, for a
+            role that includes this one with its own list (afmigoo.provision.agent_sandbox does), so the inventory's
+            files lists aren't put on the host by that role too.
   verification:
     short_description: Verify the copied files
     description:
-      - Checks that every file in files_list and the files_list__<name> lists is on the host with its content, owner,
-        group and mode, by running the copy in check mode.
+      - Checks that every file in files_list and the files_list__<name> lists (unless files_list_merge is false) is on
+        the host with its content, owner, group and mode, by running the copy in check mode.
     author: afmigoo
     options: *files_options

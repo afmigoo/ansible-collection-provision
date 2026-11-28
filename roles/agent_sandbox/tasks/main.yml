@@ -25,7 +25,7 @@
       when: agent_sandbox_enable_context | bool
       tags: [agent_sandbox, agent_sandbox_context]
 
-    # Global rules, commands, the shell's PATH snippet and agent_sandbox_files
+    # AGENTS.md, commands, the shell's PATH snippet and agent_sandbox_files
     - name: Agent files
       ansible.builtin.import_tasks: _main/files.yml
       tags: [agent_sandbox, agent_sandbox_files, agent_sandbox_context]

@@ -8,8 +8,6 @@ podman_packages:
   - podman
   - podman-compose
   - uidmap
-  # setfacl, so Ansible can become the rootless users (e.g. in the verification)
-  - acl
 
 # Existing users that run rootless podman
 podman_rootless_users: []

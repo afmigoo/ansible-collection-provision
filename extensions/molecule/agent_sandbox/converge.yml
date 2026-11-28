@@ -3,6 +3,11 @@
   hosts: all
   gather_facts: false
   become: true
+  vars:
+    # For the files role's own run; the files agent_sandbox puts on the host leave it out
+    files_list__molecule_unrelated:
+      - content: "not for agent_sandbox\n"
+        dest: /etc/molecule-unrelated.txt
   tasks:
     - name: Run the agent_sandbox role with its test vars
       ansible.builtin.import_role:

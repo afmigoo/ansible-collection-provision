@@ -4,7 +4,7 @@
   gather_facts: false
   become: true
   tasks:
-    # Same users as vagrant_session_users in roles/vagrant_session/vars/test.yml
+    # Same users as vagrant_users in roles/vagrant/vars/test.yml
     - name: Create the Vagrant test users
       ansible.builtin.user:
         name: "{{ __prepare_user }}"

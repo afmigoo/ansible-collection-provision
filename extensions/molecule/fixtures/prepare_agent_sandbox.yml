@@ -13,7 +13,6 @@
         agent_sandbox_enable: true
         agent_sandbox_enable_podman: false
         agent_sandbox_enable_ssh_key: false
-        agent_sandbox_global_rules: "# Global rules (Molecule test)\n"
         agent_sandbox_skills:
           - name: local-skill
             src: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/../fixtures/agent_sandbox/skills/local-skill"

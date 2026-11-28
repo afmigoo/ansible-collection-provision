@@ -4,7 +4,9 @@
     name: afmigoo.provision.files
     apply:
       tags: [agent_sandbox, agent_sandbox_files, agent_sandbox_context]
+  # Only the agent's files: the inventory's files_list__* lists are for the files role's own run
   vars:
     files_enable: true
     files_list: "{{ _agent_sandbox_files_list }}"
+    files_list_merge: false
   when: _agent_sandbox_files_list | length > 0

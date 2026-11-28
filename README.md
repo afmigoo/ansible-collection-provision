@@ -12,10 +12,10 @@ Ansible collection to provision, set up and harden Debian (12, 13) and Ubuntu
 | `afmigoo.provision.base` | Waits for the host, installs base packages (`base_packages` plus every `base_packages__<name>` list), optionally upgrades |
 | `afmigoo.provision.harden` | DNS servers for systemd-resolved, IPv6 off (GRUB drop-in, reboots), `devsec.hardening.os_hardening` and `ssh_hardening`, ufw deny-by-default with ssh and extra ports allowed. Tune the devsec roles with their own `os_*` / `ssh_*` variables |
 | `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering |
-| `afmigoo.provision.agent_sandbox` | `agent` user without sudo, with a private home, rootless podman, a git SSH key and the context shared by coding agents in `~/.agents` (global rules, skills, commands); installs no agent |
+| `afmigoo.provision.agent_sandbox` | `agent` user with a private home, rootless podman, a git SSH key and the context shared by coding agents in `~/.agents` (`AGENTS.md`, skills, commands); installs no agent |
 | `afmigoo.provision.claude_sandbox` | Claude Code for the agent user: pinned install, `settings.json`, plugins, links to `~/.agents` |
 | `afmigoo.provision.opencode_sandbox` | opencode for the agent user: pinned binary, `opencode.json`, links to `~/.agents` |
-| `afmigoo.provision.vagrant_session` | Vagrant without root (vagrant-libvirt in each user's libvirt session) for `vagrant_session_users`; Debian only |
+| `afmigoo.provision.vagrant` | Vagrant without root (vagrant-libvirt in each user's libvirt session) for `vagrant_users`; Debian only |
 | `afmigoo.provision.files` | Puts files on the host (`files_list` plus every `files_list__<name>` list): copied (plain or ansible-vault encrypted), rendered from templates or inline content |
 
 Every role is opt-in: it does nothing unless `<role>_enable: true`, and has
@@ -28,7 +28,9 @@ variable named `base_packages__<name>` or `files_list__<name>` (e.g. in a group'
 vars) is added to them, so nobody has to restate the defaults. The lists are
 merged with `community.general.merge_variables` in name order: the plain
 variable first, then the `__<name>` ones sorted by name. Of `files_list` entries
-with the same `dest` the last one wins as a whole.
+with the same `dest` the last one wins as a whole. `agent_sandbox` runs the files
+role with its own list and `files_list_merge: false`, so only the files role's own
+run puts the `files_list__<name>` lists on the host.
 
 ```yaml
 # group_vars/agents.yml
@@ -60,7 +62,7 @@ Playbook names follow one convention (shared with sibling collections):
 
 All playbooks target `all` unless `provision_hosts` is set. They enable their
 roles with play vars, so override with `-e` (e.g. `-e harden_enable=false`).
-To combine roles differently (e.g. both agents, plus `vagrant_session`), write a
+To combine roles differently (e.g. both agents, plus `vagrant`), write a
 short playbook that lists the roles you want.
 
 ## Install
@@ -78,7 +80,7 @@ collections:
     version: main
 ```
 
-Dependencies (`devsec.hardening`, `community.general`) are installed with it.
+Dependencies (`devsec.hardening`, `community.general`, `community.crypto`) are installed with it.
 
 ## Usage
 
@@ -112,28 +114,26 @@ expect its user (`agent_sandbox_user`, default `agent`) and `~/.agents`, so run
 bash and fish.
 
 `agent_sandbox` installs only the packages it needs itself (git, ssh-keygen,
-acl, rsync). Put more tools for the agent in a `base_packages__<name>` list,
+rsync). It adds the agent to no groups, so it has no sudo unless you grant it.
+Put more tools for the agent in a `base_packages__<name>` list,
 which the `*_from_scratch` playbooks install with base:
 
 ```yaml
 base_packages__agent: [fish, jq, ripgrep, make, gh, python3-venv, pipx]
 ```
 
-The shared context:
+The shared context in `~/.agents`: `AGENTS.md` defaults to a short note for the
+agents on the host, the user and what `agent_sandbox` set up, overwritten on
+every run; an `agent_sandbox_files` entry for `.agents/AGENTS.md` replaces it,
+and `--skip-tags agent_sandbox_agents_md` leaves the file alone.
 
 ```yaml
-# ~/.agents/AGENTS.md, inline or a template on the control machine (set one of them)
-agent_sandbox_global_rules: |
-  # Global rules
-  Run `git status` before assuming the working tree is yours.
-# agent_sandbox_global_rules_template: "{{ inventory_dir }}/../files/AGENTS.md.j2"
-
 # ~/.agents/skills/<name>/, mirrored: files the source doesn't have are removed
 agent_sandbox_skills:
   - name: my-skill
     src: "{{ inventory_dir }}/../skills/my-skill"   # directory on the control machine
   - name: brand-guidelines
-    git: https://github.com/anthropics/skills.git    # cloned on the host as the agent
+    git: https://github.com/anthropics/skills.git    # cloned on the host, outside the agent's home
     version: e4bb5d960d87126ff3b3a8af1a104b7db67560ba
     path: skills/brand-guidelines                    # subdirectory holding the skill
 
@@ -149,6 +149,9 @@ agent_sandbox_commands:
 # Any other files for the agent, entries as in files_list. A relative dest is under
 # the agent home, owner and group default to the agent, missing directories are created
 agent_sandbox_files:
+  - template: "{{ inventory_dir }}/../files/AGENTS.md.j2"   # your own global rules
+    dest: .agents/AGENTS.md
+    mode: "0644"
   - src: "{{ inventory_dir }}/../files/memories/README.md"
     dest: .agent/memories/README.md
     mode: "0644"
@@ -190,8 +193,8 @@ ansible-playbook afmigoo.provision.claude_sandbox_from_scratch -e @agent.yml
 
 #### Vagrant in the sandbox
 
-`vagrant_session` (Debian only, Ubuntu doesn't package Vagrant) lets
-`vagrant_session_users` (e.g. `[agent]`) run Vagrant VMs, e.g. for Molecule,
+`vagrant` (Debian only, Ubuntu doesn't package Vagrant) lets
+`vagrant_users` (e.g. `[agent]`) run Vagrant VMs, e.g. for Molecule,
 without root: vagrant-libvirt uses each user's own libvirt session, and the VMs
 join libvirt's default network (`virbr0`) through `qemu-bridge-helper`, which
 becomes setuid root and may attach to `virbr0` only. The users join the `kvm`
@@ -273,12 +276,12 @@ for secrets (gitleaks) and workflow problems (actionlint, zizmor). The Molecule 
 ### Molecule tests
 
 `extensions/molecule/` has one scenario per role (`base`, `harden`, `podman`,
-`agent_sandbox`, `claude_sandbox`, `opencode_sandbox`, `vagrant_session`, `files`);
+`agent_sandbox`, `claude_sandbox`, `opencode_sandbox`, `vagrant`, `files`);
 the playbooks only combine roles and are syntax-checked in CI. Each scenario runs its role alone with the role's test vars,
 `roles/<role>/vars/test.yml` (`import_role` with `vars_from: test`; the role never
 loads that file itself). A scenario's `prepare.yml` sets up what the role expects
 from the host, e.g. the users for `podman` or `agent_sandbox` for the agent roles.
-Each boots four VMs (`vagrant_session` only the two Debian ones) with vagrant-libvirt,
+Each boots four VMs (`vagrant` only the two Debian ones) with vagrant-libvirt,
 Debian 12 and 13 (1 vCPU, 1 GiB) and Ubuntu 24.04 and 26.04 (1 vCPU, 2 GiB), runs
 prepare, converge, idempotence, then the role's `verification` entry point on all
 of them at once, and destroys them.

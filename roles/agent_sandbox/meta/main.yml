@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: afmigoo
-  description: Agent user without sudo, with rootless podman, a git SSH key and the context shared by coding agents
+  description: Agent user with rootless podman, a git SSH key and the context shared by coding agents
   license: MIT
   min_ansible_version: "2.17"
   platforms:

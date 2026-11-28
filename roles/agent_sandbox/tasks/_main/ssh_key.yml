@@ -6,22 +6,20 @@
     owner: "{{ agent_sandbox_user }}"
     group: "{{ agent_sandbox_user }}"
     mode: "0700"
+  register: __agent_sandbox_ssh_dir
 
-# The private key never leaves the host. It is only generated when missing, so re-provisioning keeps it and the
-# deploy keys added for it; a rebuilt host gets a new one
+# The private key never leaves the host. An existing key is never regenerated, so re-provisioning keeps it and the
+# deploy keys added for it; a rebuilt host gets a new one. In check mode a new .ssh directory is only simulated, and
+# openssh_keypair fails without it
 - name: Generate the agent SSH key if missing
-  ansible.builtin.command:
-    argv:
-      - ssh-keygen
-      - -t
-      - ed25519
-      - -N
-      - ""
-      - -C
-      - "{{ agent_sandbox_user }}@{{ inventory_hostname }}"
-      - -f
-      - "{{ agent_sandbox_home }}/.ssh/id_ed25519"
-    creates: "{{ agent_sandbox_home }}/.ssh/id_ed25519"
-  become: true
-  become_user: "{{ agent_sandbox_user }}"
-  when: _agent_sandbox_user_ready | bool
+  community.crypto.openssh_keypair:
+    path: "{{ agent_sandbox_home }}/.ssh/id_ed25519"
+    type: ed25519
+    comment: "{{ agent_sandbox_user }}@{{ inventory_hostname }}"
+    regenerate: never
+    owner: "{{ agent_sandbox_user }}"
+    group: "{{ agent_sandbox_user }}"
+    mode: "0600"
+  when:
+    - _agent_sandbox_user_ready | bool
+    - not (ansible_check_mode and __agent_sandbox_ssh_dir is changed)

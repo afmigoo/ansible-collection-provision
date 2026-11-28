@@ -11,12 +11,12 @@ argument_specs:
       - On a VM host this needs nested virtualization, and the default network's 192.168.122.0/24 must not be the
         host's own subnet.
     author: afmigoo
-    options: &vagrant_session_options
-      vagrant_session_enable:
+    options: &vagrant_options
+      vagrant_enable:
         type: bool
         default: false
         description: Master gate; the role does nothing unless true.
-      vagrant_session_users:
+      vagrant_users:
         type: list
         elements: str
         default: []
@@ -27,4 +27,4 @@ argument_specs:
       - Checks that every user has the vagrant-libvirt plugin and is in the kvm group, that the libvirt default
         network is active, and the bridge helper's setuid bit and ACL.
     author: afmigoo
-    options: *vagrant_session_options
+    options: *vagrant_options

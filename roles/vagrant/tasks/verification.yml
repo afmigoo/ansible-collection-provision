@@ -1,0 +1,71 @@
+---
+- name: Probe the Vagrant setup
+  tags: [vagrant, vagrant_verify]
+  block:
+    - name: Look up the users
+      ansible.builtin.getent:
+        database: passwd
+      check_mode: false
+
+    - name: List the users' Vagrant plugins
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ __vagrant_user }}", --, vagrant, plugin, list]
+        chdir: "{{ _vagrant_home }}"
+      environment:
+        HOME: "{{ _vagrant_home }}"
+      vars:
+        _vagrant_home: "{{ (ansible_facts['getent_passwd'].get(__vagrant_user) or ['', '', '', '', '/'])[4] }}"
+      loop: "{{ vagrant_users }}"
+      loop_control:
+        loop_var: __vagrant_user
+      register: __vagrant_plugins
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Read the kvm group
+      ansible.builtin.getent:
+        database: group
+        key: kvm
+      failed_when: false
+
+    - name: Check the libvirt default network
+      ansible.builtin.command: virsh --connect qemu:///system net-info default
+      register: __vagrant_net
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Stat the bridge helper
+      ansible.builtin.stat:
+        path: /usr/lib/qemu/qemu-bridge-helper
+      register: __vagrant_bridge_helper
+
+    - name: Read the bridge ACL
+      ansible.builtin.slurp:
+        src: /etc/qemu/bridge.conf
+      register: __vagrant_bridge_conf
+      failed_when: false
+
+    - name: Assert the Vagrant setup
+      ansible.builtin.assert:
+        that:
+          - _vagrant_without_plugin | length == 0
+          - vagrant_users | difference(_vagrant_kvm_members) | length == 0
+          - __vagrant_net.stdout | default('') is search('Active:\s+yes')
+          - __vagrant_bridge_helper.stat.mode | default('') == '4755'
+          - __vagrant_bridge_helper.stat.pw_name | default('') == 'root'
+          - (__vagrant_bridge_conf.content | default('') | b64decode | trim) == 'allow virbr0'
+        fail_msg: >-
+          users without vagrant-libvirt: {{ _vagrant_without_plugin }},
+          kvm group: {{ _vagrant_kvm_members }},
+          default network: {{ __vagrant_net.stdout_lines | default([]) | select('search', 'Active') | first | default('missing') }},
+          bridge helper mode: {{ __vagrant_bridge_helper.stat.mode | default('missing') }},
+          bridge.conf: {{ __vagrant_bridge_conf.content | default('') | b64decode | trim }}
+        quiet: true
+      vars:
+        _vagrant_without_plugin: >-
+          {{ __vagrant_plugins.results | rejectattr('stdout', 'search', 'vagrant-libvirt')
+             | map(attribute='__vagrant_user') | list }}
+        _vagrant_kvm_members: >-
+          {{ ((ansible_facts['getent_group'] | default({})).get('kvm') or ['', '', ''])[2].split(',') }}

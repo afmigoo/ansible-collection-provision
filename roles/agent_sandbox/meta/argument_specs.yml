@@ -54,6 +54,8 @@ argument_specs:
         default: []
         description:
           - Skills mirrored to ~/.agents/skills/<name>/, owned by the agent; files the source no longer has are removed.
+          - Each skill is staged as root in /var/cache/afmigoo.provision/agent_sandbox/<user>/skills/<name>, which
+            the agent can read but not change, and the agent mirrors it into its home itself.
           - Removing an entry doesn't remove its directory.
         options:
           name:
@@ -66,8 +68,7 @@ argument_specs:
           git:
             type: str
             description:
-              - Git repository, cloned on the host as root to
-                /var/cache/afmigoo.provision/agent_sandbox/<user>/skills/<name>, outside the agent's reach.
+              - Git repository, cloned on the host into the skill's stage directory.
           version:
             type: str
             default: HEAD

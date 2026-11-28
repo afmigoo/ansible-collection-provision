@@ -1,5 +1,6 @@
 ---
-# Created even when empty, so claude_sandbox and opencode_sandbox can link to them
+# Created even when empty, so claude_sandbox and opencode_sandbox can link to them. follow: false fails on a
+# symlink the agent put there instead of changing what it points to
 - name: Create the shared skills and commands directories
   ansible.builtin.file:
     path: "{{ agent_sandbox_home }}/.agents/{{ __agent_sandbox_dir }}"
@@ -7,11 +8,13 @@
     owner: "{{ agent_sandbox_user }}"
     group: "{{ agent_sandbox_user }}"
     mode: "0755"
+    follow: false
   loop: [skills, commands]
   loop_control:
     loop_var: __agent_sandbox_dir
 
-# Everything the skills put in ~/.agents/skills belongs to the agent
+# Root stages every skill outside the agent's home, where the agent can read but not write, and the agent mirrors
+# the stage into ~/.agents/skills itself, so nothing root does follows a symlink the agent made
 - name: Install the skills
   when:
     - agent_sandbox_skills | length > 0
@@ -19,18 +22,35 @@
   vars:
     _agent_sandbox_local_skills: "{{ agent_sandbox_skills | selectattr('src', 'defined') | list }}"
     _agent_sandbox_git_skills: "{{ agent_sandbox_skills | selectattr('git', 'defined') | list }}"
-    # Root's, outside the agent's reach, so the agent can't change what is mirrored into its skills
-    _agent_sandbox_skill_checkouts: /var/cache/afmigoo.provision/agent_sandbox/{{ agent_sandbox_user }}/skills
+    _agent_sandbox_skill_cache: /var/cache/afmigoo.provision/agent_sandbox/{{ agent_sandbox_user }}
+    _agent_sandbox_skill_stage: "{{ _agent_sandbox_skill_cache }}/skills"
   block:
+    - name: Create the skill stage directories
+      ansible.builtin.file:
+        path: "{{ __agent_sandbox_dir.path }}"
+        state: directory
+        owner: root
+        group: "{{ __agent_sandbox_dir.group }}"
+        mode: "{{ __agent_sandbox_dir.mode }}"
+      loop:
+        - {path: /var/cache/afmigoo.provision, group: root, mode: "0755"}
+        - {path: /var/cache/afmigoo.provision/agent_sandbox, group: root, mode: "0755"}
+        # Only root and the agent get past this one
+        - {path: "{{ _agent_sandbox_skill_cache }}", group: "{{ agent_sandbox_user }}", mode: "0750"}
+        - {path: "{{ _agent_sandbox_skill_stage }}", group: root, mode: "0755"}
+      loop_control:
+        loop_var: __agent_sandbox_dir
+        label: "{{ __agent_sandbox_dir.path }}"
+
     - name: Start the list of stale skill files
       ansible.builtin.set_fact:
         _agent_sandbox_stale_skill_files: []
 
-    - name: Copy the local skills
+    - name: Stage the local skills
       ansible.builtin.copy:
         src: "{{ __agent_sandbox_skill.src | regex_replace('/*$', '/') }}"
-        dest: "{{ agent_sandbox_home }}/.agents/skills/{{ __agent_sandbox_skill.name }}/"
-        owner: "{{ agent_sandbox_user }}"
+        dest: "{{ _agent_sandbox_skill_stage }}/{{ __agent_sandbox_skill.name }}/"
+        owner: root
         group: "{{ agent_sandbox_user }}"
         mode: preserve
         directory_mode: "0755"
@@ -40,9 +60,9 @@
         label: "{{ __agent_sandbox_skill.name }}"
 
     # copy only adds and updates, so remove what the source directory no longer has
-    - name: Find the files of the local skills
+    - name: Find the staged files of the local skills
       ansible.builtin.find:
-        paths: "{{ agent_sandbox_home }}/.agents/skills/{{ __agent_sandbox_skill.name }}"
+        paths: "{{ _agent_sandbox_skill_stage }}/{{ __agent_sandbox_skill.name }}"
         recurse: true
         hidden: true
         file_type: any
@@ -52,7 +72,7 @@
         label: "{{ __agent_sandbox_skill.name }}"
       register: __agent_sandbox_skill_files
 
-    - name: Collect the files the local skills no longer have
+    - name: Collect the staged files the local skills no longer have
       ansible.builtin.set_fact:
         _agent_sandbox_stale_skill_files: >-
           {{ _agent_sandbox_stale_skill_files
@@ -61,14 +81,14 @@
         _agent_sandbox_expected: >-
           {{ lookup('community.general.filetree', __agent_sandbox_result.__agent_sandbox_skill.src, wantlist=True)
              | map(attribute='path')
-             | map('regex_replace', '^', agent_sandbox_home ~ '/.agents/skills/' ~ __agent_sandbox_result.__agent_sandbox_skill.name ~ '/')
+             | map('regex_replace', '^', _agent_sandbox_skill_stage ~ '/' ~ __agent_sandbox_result.__agent_sandbox_skill.name ~ '/')
              | list }}
       loop: "{{ __agent_sandbox_skill_files.results }}"
       loop_control:
         loop_var: __agent_sandbox_result
         label: "{{ __agent_sandbox_result.__agent_sandbox_skill.name }}"
 
-    - name: Remove the files the local skills no longer have
+    - name: Remove the staged files the local skills no longer have
       ansible.builtin.file:
         path: "{{ __agent_sandbox_stale }}"
         state: absent
@@ -76,19 +96,10 @@
       loop_control:
         loop_var: __agent_sandbox_stale
 
-    - name: Create the git skill checkout directory
-      ansible.builtin.file:
-        path: "{{ _agent_sandbox_skill_checkouts }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0700"
-      when: _agent_sandbox_git_skills | length > 0
-
     - name: Check out the git skills
       ansible.builtin.git:
         repo: "{{ __agent_sandbox_skill.git }}"
-        dest: "{{ _agent_sandbox_skill_checkouts }}/{{ __agent_sandbox_skill.name }}"
+        dest: "{{ _agent_sandbox_skill_stage }}/{{ __agent_sandbox_skill.name }}"
         version: "{{ __agent_sandbox_skill.version | default('HEAD') }}"
       loop: "{{ _agent_sandbox_git_skills }}"
       loop_control:
@@ -96,19 +107,27 @@
         label: "{{ __agent_sandbox_skill.name }}"
       when: not ansible_check_mode
 
-    # Mirrors the skill's subdirectory, so files removed upstream go too, and the .git directory stays out
-    - name: Mirror the git skills
+    # As the agent, mirroring the skill (a git skill's subdirectory), so files the stage no longer has go too and
+    # the .git directory stays out
+    - name: Mirror the skills
       ansible.builtin.command:
         argv:
+          - runuser
+          - -u
+          - "{{ agent_sandbox_user }}"
+          - --
           - rsync
           - --archive
-          - --chown={{ agent_sandbox_user }}:{{ agent_sandbox_user }}
+          - --no-owner
+          - --no-group
           - --delete
           - --exclude=.git
           - --itemize-changes
-          - "{{ _agent_sandbox_skill_checkouts }}/{{ __agent_sandbox_skill.name }}/{{ __agent_sandbox_skill.path | default('') }}/"
+          - "{{ _agent_sandbox_skill_stage }}/{{ __agent_sandbox_skill.name }}/{{ __agent_sandbox_skill.path | default('') }}/"
           - "{{ agent_sandbox_home }}/.agents/skills/{{ __agent_sandbox_skill.name }}/"
-      loop: "{{ _agent_sandbox_git_skills }}"
+      environment:
+        HOME: "{{ agent_sandbox_home }}"
+      loop: "{{ agent_sandbox_skills }}"
       loop_control:
         loop_var: __agent_sandbox_skill
         label: "{{ __agent_sandbox_skill.name }}"

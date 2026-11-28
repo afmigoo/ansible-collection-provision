@@ -20,8 +20,9 @@ per agent, and everything personal (rules, memories, skills, configs, extra tool
   - It no longer resets the agent's groups and adds none, and it doesn't check for sudo rights: grant or withhold
     them yourself.
   - The git SSH key is generated with `community.crypto.openssh_keypair` (new dependency) and never regenerated.
-    Git skills are checked out as root under `/var/cache/afmigoo.provision/agent_sandbox/<user>/skills/`, outside
-    the agent's home, and mirrored into `~/.agents/skills` owned by the agent.
+    Skills (git checkouts and copies of local directories) are staged as root under
+    `/var/cache/afmigoo.provision/agent_sandbox/<user>/skills/`, readable but not writable by the agent, and the
+    agent mirrors them into `~/.agents/skills` itself.
 - No role uses `become`/`become_user` any more: the play provides root, files get their owner with `owner`/`group`,
   and commands that must run as a user (claude, opencode, podman and vagrant probes) go through `runuser`.
 - `podman`: `podman_packages` no longer includes `acl`, which only let Ansible become the rootless users.
@@ -47,10 +48,8 @@ per agent, and everything personal (rules, memories, skills, configs, extra tool
   `files_list__<name>` lists out; `agent_sandbox` sets it when it runs the role with its own list.
 - `base`: every `base_packages__<name>` list is installed together with `base_packages` (merged the same way), so
   roles and inventory groups can add packages without restating the defaults.
-- `base` and `harden`: the systemd-resolved DNS drop-in moved from base to harden: `base_enable_dns` and
-  `base_dns_servers` are now `harden_enable_dns` and `harden_dns_servers` (tag `harden_dns`, was `base_dns`), and
-  `base_managed_header` is gone (base templates nothing any more; the drop-in uses `harden_managed_header`). Name
-  resolution is checked by harden's verification, not base's.
+- `base` and `harden`: the systemd-resolved DNS drop-in moved from base to harden (`harden_enable_dns`,
+  `harden_dns_servers`, tag `harden_dns`); harden's verification checks name resolution.
 
 ## 0.4.1
 

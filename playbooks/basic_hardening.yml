@@ -8,7 +8,7 @@
   vars:
     base_enable: true
     harden_enable: true
-    # Copies nothing unless files_list is set
+    # Copies nothing unless files_list or a files_list__<name> list is set
     files_enable: true
   roles:
     - role: afmigoo.provision.base

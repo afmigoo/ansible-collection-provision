@@ -5,8 +5,7 @@ argument_specs:
     description:
       - Puts files on the host, copied from the control machine (plain or ansible-vault encrypted), rendered from a
         Jinja template on the control machine (plain or ansible-vault encrypted) or written from an inline string.
-      - Vault-encrypted sources and templates need a vault password. For a sops-encrypted file set content from the
-        community.sops.sops lookup (see the README).
+      - Vault-encrypted sources and templates need a vault password.
       - Checks the sources, owners, groups and destination directories before copying, creates new files with their
         owner and mode before writing content, and never shows diffs.
     author: afmigoo

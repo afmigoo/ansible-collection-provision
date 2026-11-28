@@ -29,7 +29,8 @@ General standards for creating Ansible roles.
   matching names are sorted, so `<var>` comes first and the others follow in
   name order; lists are appended. argument_specs can't declare the prefixed
   vars, so describe the convention in `<var>`'s description. `base` and `files`
-  use it; decide case by case for other roles.
+  use it; decide case by case for other roles. A role that includes `files` with
+  its own list sets `files_list_merge: false`.
 
 ## Directory Structure
 

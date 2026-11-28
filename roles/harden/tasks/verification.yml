@@ -15,6 +15,7 @@
       changed_when: false
       failed_when: false
       check_mode: false
+      when: harden_enable_dns | bool
 
     - name: Gather service facts
       ansible.builtin.service_facts:
@@ -58,14 +59,14 @@
       ansible.builtin.assert:
         that:
           - __harden_sshd.rc == 0
-          - __harden_resolve.rc == 0
+          - __harden_resolve is skipped or __harden_resolve.rc == 0
           - _harden_dns_ok | bool
           - "not (harden_enable_ufw | bool) or 'Status: active' in __harden_ufw.stdout"
           - not (harden_enable_ufw | bool) or __harden_ufw_boot.status.UnitFileState | default('') == 'enabled'
           - not (harden_enable_ipv6_disable | bool) or __harden_ipv6.stdout | trim | length == 0
           - not (harden_enable_os | bool) or __harden_sysctl.stat.exists
         fail_msg: >-
-          sshd -t rc={{ __harden_sshd.rc }}; DNS lookup rc={{ __harden_resolve.rc }}; DNS drop-in
+          sshd -t rc={{ __harden_sshd.rc }}; DNS lookup rc={{ __harden_resolve.rc | default('n/a') }}; DNS drop-in
           {{ 'n/a' if __harden_dns is skipped else 'ok' if _harden_dns_ok | bool else 'lacks ' ~ _harden_dns_line }};
           ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }},
           at boot: {{ __harden_ufw_boot.status.UnitFileState | default('n/a') }};

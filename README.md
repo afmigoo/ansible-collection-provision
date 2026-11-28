@@ -133,7 +133,7 @@ agent_sandbox_skills:
   - name: my-skill
     src: "{{ inventory_dir }}/../skills/my-skill"   # directory on the control machine
   - name: brand-guidelines
-    git: https://github.com/anthropics/skills.git    # cloned on the host, outside the agent's home
+    git: https://github.com/anthropics/skills.git    # cloned on the host
     version: e4bb5d960d87126ff3b3a8af1a104b7db67560ba
     path: skills/brand-guidelines                    # subdirectory holding the skill
 
@@ -224,17 +224,13 @@ files_list:
     dir_mode: "0755"                               # default 0755
   - content: "inline\n"
     dest: /etc/app/notes.txt
-  - content: "{{ lookup('community.sops.sops', inventory_dir ~ '/../files/secret.env', rstrip=false) }}"
-    dest: /etc/app/secret.env                      # sops: rstrip=false keeps the trailing newline
 ```
 
 `src` and `template` have to be absolute because a collection playbook resolves
 relative paths inside the installed collection. Vault-encrypted sources and
-templates need a vault password (`--ask-vault-pass`). The role doesn't decrypt
-sops files itself; set `content` from the `community.sops.sops` lookup (install
-`community.sops` and the `sops` binary on the control machine). Templates are
-rendered with `lstrip_blocks`. `create_dirs` only creates directories that are
-missing and never changes existing ones.
+templates need a vault password (`--ask-vault-pass`). Templates are rendered
+with `lstrip_blocks`. `create_dirs` only creates directories that are missing
+and never changes existing ones.
 
 - The role checks the sources, owners, groups and destination directories
   before copying, creates new files with their owner and mode before writing

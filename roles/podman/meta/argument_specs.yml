@@ -18,7 +18,7 @@ argument_specs:
       podman_packages:
         type: list
         elements: str
-        default: [podman, podman-compose, uidmap, acl]
+        default: [podman, podman-compose, uidmap]
         description: Packages to install.
       podman_rootless_users:
         type: list

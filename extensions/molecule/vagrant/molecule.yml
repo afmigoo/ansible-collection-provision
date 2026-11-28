@@ -1,5 +1,5 @@
 ---
-# Tests the vagrant_session role alone: converge and verify run it with roles/vagrant_session/vars/test.yml (vars_from:
+# Tests the vagrant role alone: converge and verify run it with roles/vagrant/vars/test.yml (vars_from:
 # test), then idempotence and its verification entry point. prepare.yml creates the users and moves libvirt's default
 # network off the test VMs' own subnet.
 # Debian only (Ubuntu doesn't package Vagrant). The verification doesn't boot a nested VM, so the test VMs need no

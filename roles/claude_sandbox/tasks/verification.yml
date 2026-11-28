@@ -7,9 +7,11 @@
   tags: [claude_sandbox, claude_sandbox_verify]
   block:
     - name: Run claude --version as the agent
-      ansible.builtin.command: "{{ _claude_sandbox_bin }} --version"
-      become: true
-      become_user: "{{ claude_sandbox_user }}"
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", --version]
+        chdir: "{{ claude_sandbox_home }}"
+      environment:
+        HOME: "{{ claude_sandbox_home }}"
       register: __claude_sandbox_version
       changed_when: false
       failed_when: false
@@ -61,9 +63,8 @@
   block:
     - name: List the plugin marketplaces
       ansible.builtin.command:
-        argv: ["{{ _claude_sandbox_bin }}", plugin, marketplace, list, --json]
-      become: true
-      become_user: "{{ claude_sandbox_user }}"
+        argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", plugin, marketplace, list, --json]
+        chdir: "{{ claude_sandbox_home }}"
       environment:
         HOME: "{{ claude_sandbox_home }}"
       register: __claude_sandbox_marketplace_list
@@ -73,9 +74,8 @@
 
     - name: List the plugins
       ansible.builtin.command:
-        argv: ["{{ _claude_sandbox_bin }}", plugin, list, --json]
-      become: true
-      become_user: "{{ claude_sandbox_user }}"
+        argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", plugin, list, --json]
+        chdir: "{{ claude_sandbox_home }}"
       environment:
         HOME: "{{ claude_sandbox_home }}"
       register: __claude_sandbox_plugin_list

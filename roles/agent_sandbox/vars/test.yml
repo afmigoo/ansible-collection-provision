@@ -2,10 +2,6 @@
 # Test vars for the Molecule scenario, loaded with vars_from: test; the role itself never loads them
 agent_sandbox_enable: true
 _agent_sandbox_test_fixtures: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/../fixtures/agent_sandbox"
-agent_sandbox_global_rules: |
-  # Global rules (Molecule test)
-
-  Run `git status` before assuming the working tree is yours.
 agent_sandbox_skills:
   - name: local-skill
     src: "{{ _agent_sandbox_test_fixtures }}/skills/local-skill"
@@ -22,6 +18,13 @@ agent_sandbox_commands:
       ---
       Say hello to $ARGUMENTS.
 agent_sandbox_files:
+  # Replaces the role's default AGENTS.md
+  - content: |
+      # Global rules (Molecule test)
+
+      Run `git status` before assuming the working tree is yours.
+    dest: .agents/AGENTS.md
+    mode: "0644"
   # Into directories create_dirs makes
   - src: "{{ _agent_sandbox_test_fixtures }}/seed.md"
     dest: .agent/memories/test/seed.md

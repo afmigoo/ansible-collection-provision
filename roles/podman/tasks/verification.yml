@@ -2,10 +2,21 @@
 - name: Probe podman
   tags: [podman, podman_verify]
   block:
+    - name: Look up the users
+      ansible.builtin.getent:
+        database: passwd
+      check_mode: false
+
+    # An empty XDG_RUNTIME_DIR makes podman use the user's own (/run/user/<uid>) instead of one inherited from root
     - name: Run podman info as each rootless user
-      ansible.builtin.command: podman info --format '{{ "{{" }}.Host.Security.Rootless{{ "}}" }}'
-      become: true
-      become_user: "{{ __podman_user }}"
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ __podman_user }}", --, podman, info, --format, "{{ '{{' }}.Host.Security.Rootless{{ '}}' }}"]
+        chdir: "{{ _podman_home }}"
+      environment:
+        HOME: "{{ _podman_home }}"
+        XDG_RUNTIME_DIR: ""
+      vars:
+        _podman_home: "{{ (ansible_facts['getent_passwd'].get(__podman_user) or ['', '', '', '', '/'])[4] }}"
       loop: "{{ podman_rootless_users }}"
       loop_control:
         loop_var: __podman_user
@@ -27,9 +38,14 @@
         label: "{{ __podman_result.__podman_user }}"
 
     - name: Run a throwaway container as each rootless user
-      ansible.builtin.command: podman run --rm {{ podman_verify_image }} true
-      become: true
-      become_user: "{{ __podman_user }}"
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ __podman_user }}", --, podman, run, --rm, "{{ podman_verify_image }}", "true"]
+        chdir: "{{ _podman_home }}"
+      environment:
+        HOME: "{{ _podman_home }}"
+        XDG_RUNTIME_DIR: ""
+      vars:
+        _podman_home: "{{ (ansible_facts['getent_passwd'].get(__podman_user) or ['', '', '', '', '/'])[4] }}"
       loop: "{{ podman_rootless_users }}"
       loop_control:
         loop_var: __podman_user

@@ -5,10 +5,8 @@
     name:
       - git
       - ca-certificates
-      # ssh-keygen for the agent's git SSH key
+      # ssh-keygen, which generates the agent's git SSH key
       - openssh-client
-      # setfacl, so Ansible can become the agent
-      - acl
       # mirrors git skills into ~/.agents/skills
       - rsync
     state: present
@@ -29,31 +27,14 @@
       base_packages__agent: [{{ agent_sandbox_shell | basename }}] (afmigoo.provision.base)
     quiet: true
 
-# No groups are managed: a new user gets no supplementary groups, so no sudo, and other roles (e.g. vagrant_session)
-# may add groups such as kvm. The check below refuses sudo rights however they were given
+# No groups are managed: a new user gets no supplementary groups, and other roles (e.g. vagrant) may add groups such
+# as kvm
 - name: Create the agent user
   ansible.builtin.user:
     name: "{{ agent_sandbox_user }}"
     home: "{{ agent_sandbox_home }}"
     shell: "{{ agent_sandbox_shell }}"
     create_home: true
-
-- name: List the agent's sudo rights
-  ansible.builtin.shell:
-    cmd: command -v sudo >/dev/null || exit 0; sudo -n -l -U {{ agent_sandbox_user | quote }}
-  register: __agent_sandbox_sudo
-  changed_when: false
-  check_mode: false
-  when: _agent_sandbox_user_ready | bool
-
-- name: Refuse an agent with sudo rights
-  ansible.builtin.assert:
-    that: __agent_sandbox_sudo.stdout == '' or 'is not allowed to run sudo' in __agent_sandbox_sudo.stdout
-    fail_msg: >-
-      {{ agent_sandbox_user }} may run sudo ({{ __agent_sandbox_sudo.stdout_lines | first | default('') }}); remove
-      it from the sudo group or sudoers, the agent must not have root
-    quiet: true
-  when: _agent_sandbox_user_ready | bool
 
 # The same mode devsec os_hardening enforces on regular users' homes, which runs before this user exists
 - name: Keep the agent home private

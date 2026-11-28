@@ -5,13 +5,8 @@
 
 - name: Check the preconditions
   ansible.builtin.assert:
-    that:
-      - ansible_facts['os_family'] == 'Debian'
-      - not (agent_sandbox_global_rules and agent_sandbox_global_rules_template)
-      - not agent_sandbox_global_rules_template or agent_sandbox_global_rules_template is abs
-    fail_msg: >-
-      Needs Debian (got {{ ansible_facts['os_family'] }}). Set at most one of agent_sandbox_global_rules and
-      agent_sandbox_global_rules_template, the latter as an absolute path on the control machine.
+    that: ansible_facts['os_family'] == 'Debian'
+    fail_msg: Needs Debian (got {{ ansible_facts['os_family'] }}).
     quiet: true
 
 # Names become directory and file names under ~/.agents
@@ -62,7 +57,7 @@
     loop_var: __agent_sandbox_file
     label: "{{ __agent_sandbox_file.dest | default('') }}"
 
-# In check mode on a new host the agent user is only simulated, and become_user can't switch to it
+# In check mode on a new host the agent user is only simulated, so nothing can be owned by it or run as it
 - name: Look up the agent user
   ansible.builtin.command:
     argv: [getent, passwd, "{{ agent_sandbox_user }}"]
@@ -71,7 +66,7 @@
   failed_when: false
   check_mode: false
 
-- name: Note whether tasks can run as the agent
+- name: Note whether the agent user exists
   ansible.builtin.set_fact:
     _agent_sandbox_user_ready: "{{ not ansible_check_mode or __agent_sandbox_getent.rc == 0 }}"
 
@@ -79,17 +74,29 @@
 # templated inside that role
 - name: Start the agent file list
   ansible.builtin.set_fact:
-    _agent_sandbox_files_list: >-
-      {{ (([_agent_sandbox_rules_file] if agent_sandbox_global_rules or agent_sandbox_global_rules_template else [])
-          if agent_sandbox_enable_context | bool else [])
-         + ([_agent_sandbox_fish_path_file] if agent_sandbox_shell | basename == 'fish' else []) }}
+    _agent_sandbox_files_list: []
+
+# First, so that an agent_sandbox_files entry for .agents/AGENTS.md replaces it: of the entries with the same dest the
+# files role keeps the last. Rendered here, where the role's variables are set. --skip-tags agent_sandbox_agents_md
+# leaves the file alone
+- name: Add the default AGENTS.md to the agent file list
+  ansible.builtin.set_fact:
+    _agent_sandbox_files_list: "{{ _agent_sandbox_files_list + [_agent_sandbox_agents_md] }}"
   vars:
-    _agent_sandbox_rules_file: >-
-      {{ {'dest': agent_sandbox_home ~ '/.agents/AGENTS.md', 'owner': agent_sandbox_user, 'group': agent_sandbox_user,
-          'mode': '0644'}
-         | combine({'template': agent_sandbox_global_rules_template} if agent_sandbox_global_rules_template
-                   else {'content': agent_sandbox_global_rules}) }}
-    # bash gets ~/.local/bin from the stock ~/.profile once the directory exists, fish needs this
+    _agent_sandbox_agents_md:
+      dest: "{{ agent_sandbox_home }}/.agents/AGENTS.md"
+      content: "{{ lookup('ansible.builtin.template', 'AGENTS.md.j2') }}"
+      owner: "{{ agent_sandbox_user }}"
+      group: "{{ agent_sandbox_user }}"
+      mode: "0644"
+  when: agent_sandbox_enable_context | bool
+  tags: [agent_sandbox_agents_md]
+
+# bash gets ~/.local/bin from the stock ~/.profile once the directory exists, fish needs this
+- name: Add the fish PATH snippet to the agent file list
+  ansible.builtin.set_fact:
+    _agent_sandbox_files_list: "{{ _agent_sandbox_files_list + [_agent_sandbox_fish_path_file] }}"
+  vars:
     _agent_sandbox_fish_path_file:
       dest: "{{ agent_sandbox_home }}/.config/fish/conf.d/local-bin.fish"
       content: "fish_add_path -g $HOME/.local/bin\n"
@@ -97,6 +104,7 @@
       group: "{{ agent_sandbox_user }}"
       mode: "0644"
       create_dirs: true
+  when: agent_sandbox_shell | basename == 'fish'
 
 - name: Add the commands to the agent file list
   ansible.builtin.set_fact:

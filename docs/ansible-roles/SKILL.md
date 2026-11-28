@@ -103,6 +103,17 @@ dry-run:
   dependencies, `include_tasks` for conditional/dynamic inclusion.
 - Wrap related tasks in `block:` for logical grouping and error isolation.
 
+## Privileges
+
+- Roles never set `become` or `become_user`; root comes from the play
+  (`become: true`). Becoming an unprivileged user needs Ansible's temp-file
+  workarounds (acl, pipelining) and a become method that can switch users.
+- Files a user should own get `owner`/`group` on the task that writes them.
+- Commands that must run as a user run from the root task as
+  `argv: [runuser, -u, <user>, --, ...]` with `environment: HOME` (and other
+  variables the tool needs) and usually `chdir:` the user's home. A login-shell
+  check uses `runuser -l <user> -c ...`.
+
 ## Tags
 
 - Use tags meaningfully — there is no rigid naming scheme. Tag tasks by

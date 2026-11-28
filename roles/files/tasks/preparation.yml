@@ -2,7 +2,9 @@
 # files_list plus every files_list__<name> list, in name order (files_list first)
 - name: Merge the file lists
   ansible.builtin.set_fact:
-    _files_list: "{{ lookup('community.general.merge_variables', '^files_list(__.+)?$', pattern_type='regex') }}"
+    _files_list: >-
+      {{ lookup('community.general.merge_variables', '^files_list(__.+)?$', pattern_type='regex')
+         if files_list_merge | bool else files_list }}
 
 - name: Check the file list
   ansible.builtin.assert:

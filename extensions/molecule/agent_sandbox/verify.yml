@@ -28,3 +28,13 @@
       ansible.builtin.assert:
         that: not __molecule_stale.stat.exists
         fail_msg: The local skill still has stale.md, which its source doesn't have
+
+    - name: Stat the file of converge.yml's files_list__molecule_unrelated
+      ansible.builtin.stat:
+        path: /etc/molecule-unrelated.txt
+      register: __molecule_unrelated
+
+    - name: Assert agent_sandbox left the files_list__* lists to the files role
+      ansible.builtin.assert:
+        that: not __molecule_unrelated.stat.exists
+        fail_msg: agent_sandbox put /etc/molecule-unrelated.txt from files_list__molecule_unrelated on the host

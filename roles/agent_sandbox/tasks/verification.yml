@@ -7,15 +7,6 @@
 - name: Probe the agent
   tags: [agent_sandbox, agent_sandbox_verify]
   block:
-    # A host without sudo prints nothing
-    - name: List the agent's sudo rights
-      ansible.builtin.shell:
-        cmd: command -v sudo >/dev/null || exit 0; sudo -n -l -U {{ agent_sandbox_user | quote }}
-      register: __agent_sandbox_sudo
-      changed_when: false
-      failed_when: false
-      check_mode: false
-
     - name: Read the agent's passwd entry
       ansible.builtin.getent:
         database: passwd
@@ -32,17 +23,12 @@
         path: "{{ agent_sandbox_home }}/.agents"
       register: __agent_sandbox_context_stat
 
-    # Only bash and fish get ~/.local/bin from this role
+    # Only bash and fish get ~/.local/bin from this role. runuser -l starts the agent's login shell, as sudo -iu would
     - name: Print the PATH of the agent's login shell
       ansible.builtin.command:
-        argv: ["{{ agent_sandbox_shell }}", -lc, echo $PATH]
+        argv: [runuser, -l, "{{ agent_sandbox_user }}", -c, echo $PATH]
         # $PATH is for the login shell, not the module
         expand_argument_vars: false
-      become: true
-      become_user: "{{ agent_sandbox_user }}"
-      # As sudo -iu would
-      environment:
-        HOME: "{{ agent_sandbox_home }}"
       register: __agent_sandbox_path
       changed_when: false
       failed_when: false
@@ -52,15 +38,12 @@
     - name: Assert the agent
       ansible.builtin.assert:
         that:
-          - __agent_sandbox_sudo.rc == 0
-          - __agent_sandbox_sudo.stdout == '' or 'is not allowed to run sudo' in __agent_sandbox_sudo.stdout
           - _agent_sandbox_passwd[5] | default('') == agent_sandbox_shell
           - __agent_sandbox_home_stat.stat.pw_name | default('') == agent_sandbox_user
           - __agent_sandbox_home_stat.stat.mode | default('') == '0700'
           - __agent_sandbox_context_stat.stat.isdir | default(false)
           - __agent_sandbox_path is skipped or (agent_sandbox_home ~ '/.local/bin') in __agent_sandbox_path.stdout | default('')
         fail_msg: >-
-          sudo: {{ __agent_sandbox_sudo.stdout_lines | first | default('') }},
           shell: {{ _agent_sandbox_passwd[5] | default('missing user') }},
           home: {{ __agent_sandbox_home_stat.stat.pw_name | default('missing') }} {{ __agent_sandbox_home_stat.stat.mode | default('') }},
           ~/.agents: {{ 'present' if __agent_sandbox_context_stat.stat.isdir | default(false) else 'missing' }},
@@ -108,15 +91,29 @@
         label: "{{ __agent_sandbox_skill.name }}"
       register: __agent_sandbox_skill_stat
 
+    - name: Find the skill files
+      ansible.builtin.find:
+        paths: "{{ agent_sandbox_home }}/.agents/skills"
+        recurse: true
+        hidden: true
+        file_type: any
+      register: __agent_sandbox_skill_files
+
     - name: Assert the skills
       ansible.builtin.assert:
-        that: __agent_sandbox_missing | length == 0
-        fail_msg: "Skills without ~/.agents/skills/<name>/SKILL.md: {{ __agent_sandbox_missing | join(', ') }}"
+        that:
+          - _agent_sandbox_missing | length == 0
+          - _agent_sandbox_foreign | length == 0
+        fail_msg: >-
+          Skills without ~/.agents/skills/<name>/SKILL.md: {{ _agent_sandbox_missing | join(', ') }};
+          not owned by {{ agent_sandbox_user }}: {{ _agent_sandbox_foreign | join(', ') }}
       vars:
-        __agent_sandbox_missing: >-
+        _agent_sandbox_missing: >-
           {{ __agent_sandbox_skill_stat.results | rejectattr('stat.exists') | map(attribute='__agent_sandbox_skill.name') | list }}
+        _agent_sandbox_foreign: >-
+          {{ __agent_sandbox_skill_files.files | rejectattr('pw_name', 'eq', agent_sandbox_user) | map(attribute='path') | list }}
 
-# Global rules, commands, the PATH snippet and agent_sandbox_files
+# AGENTS.md, commands, the PATH snippet and agent_sandbox_files
 - name: Verify the agent files
   ansible.builtin.include_role:
     name: afmigoo.provision.files
@@ -125,5 +122,6 @@
       tags: [agent_sandbox, agent_sandbox_verify]
   vars:
     files_list: "{{ _agent_sandbox_files_list }}"
+    files_list_merge: false
   when: _agent_sandbox_files_list | length > 0
   tags: [agent_sandbox, agent_sandbox_verify]

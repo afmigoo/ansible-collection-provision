@@ -62,11 +62,11 @@
 
     - name: Verify Vagrant
       ansible.builtin.include_role:
-        name: afmigoo.provision.vagrant_session
+        name: afmigoo.provision.vagrant
         tasks_from: verification
         apply:
           tags: [verify]
-      when: vagrant_session_enable | default(false) | bool
+      when: vagrant_enable | default(false) | bool
       tags: [verify]
 
     - name: Verify files

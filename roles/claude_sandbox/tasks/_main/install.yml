@@ -8,21 +8,26 @@
 
 - name: Check the installed claude version
   ansible.builtin.command:
-    argv: ["{{ _claude_sandbox_bin }}", --version]
-  become: true
-  become_user: "{{ claude_sandbox_user }}"
+    argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", --version]
+    chdir: "{{ claude_sandbox_home }}"
+  environment:
+    HOME: "{{ claude_sandbox_home }}"
   register: __claude_sandbox_version_check
   changed_when: false
   failed_when: false
   check_mode: false
 
 - name: Install claude via the official install script
-  ansible.builtin.shell:
-    cmd: set -o pipefail && curl -fsSL https://claude.ai/install.sh | bash -s {{ claude_sandbox_version | quote }}
-    executable: /bin/bash
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ claude_sandbox_user }}"
+      - --
+      - bash
+      - -c
+      - set -o pipefail && curl -fsSL https://claude.ai/install.sh | bash -s {{ claude_sandbox_version | quote }}
     chdir: "{{ claude_sandbox_home }}"
-  become: true
-  become_user: "{{ claude_sandbox_user }}"
   environment:
     HOME: "{{ claude_sandbox_home }}"
   when: >-

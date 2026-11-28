@@ -74,10 +74,8 @@
     # --pure skips external plugins, which opencode would otherwise fetch first
     - name: List the skills opencode loads
       ansible.builtin.command:
-        argv: [/usr/local/bin/opencode, debug, skill, --pure]
+        argv: [runuser, -u, "{{ opencode_sandbox_user }}", --, /usr/local/bin/opencode, debug, skill, --pure]
         chdir: "{{ opencode_sandbox_home }}"
-      become: true
-      become_user: "{{ opencode_sandbox_user }}"
       environment:
         HOME: "{{ opencode_sandbox_home }}"
       register: __opencode_sandbox_skills
@@ -87,10 +85,8 @@
 
     - name: Show the config opencode loads
       ansible.builtin.command:
-        argv: [/usr/local/bin/opencode, debug, config, --pure]
+        argv: [runuser, -u, "{{ opencode_sandbox_user }}", --, /usr/local/bin/opencode, debug, config, --pure]
         chdir: "{{ opencode_sandbox_home }}"
-      become: true
-      become_user: "{{ opencode_sandbox_user }}"
       environment:
         HOME: "{{ opencode_sandbox_home }}"
       register: __opencode_sandbox_loaded_config

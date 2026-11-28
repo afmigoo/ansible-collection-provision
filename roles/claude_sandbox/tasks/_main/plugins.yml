@@ -1,9 +1,8 @@
 ---
 - name: List the plugin marketplaces
   ansible.builtin.command:
-    argv: ["{{ _claude_sandbox_bin }}", plugin, marketplace, list, --json]
-  become: true
-  become_user: "{{ claude_sandbox_user }}"
+    argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", plugin, marketplace, list, --json]
+    chdir: "{{ claude_sandbox_home }}"
   environment:
     HOME: "{{ claude_sandbox_home }}"
   register: __claude_sandbox_marketplace_list
@@ -14,9 +13,8 @@
 
 - name: Add the missing plugin marketplaces
   ansible.builtin.command:
-    argv: ["{{ _claude_sandbox_bin }}", plugin, marketplace, add, "{{ __claude_sandbox_marketplace.source }}"]
-  become: true
-  become_user: "{{ claude_sandbox_user }}"
+    argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", plugin, marketplace, add, "{{ __claude_sandbox_marketplace.source }}"]
+    chdir: "{{ claude_sandbox_home }}"
   environment:
     HOME: "{{ claude_sandbox_home }}"
   loop: "{{ claude_sandbox_marketplaces }}"
@@ -32,9 +30,8 @@
 
 - name: List the plugins
   ansible.builtin.command:
-    argv: ["{{ _claude_sandbox_bin }}", plugin, list, --json]
-  become: true
-  become_user: "{{ claude_sandbox_user }}"
+    argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", plugin, list, --json]
+    chdir: "{{ claude_sandbox_home }}"
   environment:
     HOME: "{{ claude_sandbox_home }}"
   register: __claude_sandbox_plugin_list
@@ -44,9 +41,8 @@
 
 - name: Install the missing plugins
   ansible.builtin.command:
-    argv: ["{{ _claude_sandbox_bin }}", plugin, install, --scope, user, "{{ __claude_sandbox_plugin }}"]
-  become: true
-  become_user: "{{ claude_sandbox_user }}"
+    argv: [runuser, -u, "{{ claude_sandbox_user }}", --, "{{ _claude_sandbox_bin }}", plugin, install, --scope, user, "{{ __claude_sandbox_plugin }}"]
+    chdir: "{{ claude_sandbox_home }}"
   environment:
     HOME: "{{ claude_sandbox_home }}"
   loop: "{{ claude_sandbox_plugins }}"

@@ -16,3 +16,5 @@ files_enable: false
 # in name order (files_list first, then the files_list__* lists sorted by name); of the entries with the same dest the
 # last one wins as a whole.
 files_list: []
+# false: only files_list, the files_list__* lists are left out (for roles that include this one with their own list)
+files_list_merge: true

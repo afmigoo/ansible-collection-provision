@@ -3,5 +3,5 @@
 useDefault = true
 
 [[allowlists]]
-description = "Molecule test fixtures: a throwaway age key and vault password that protect nothing"
+description = "Molecule test fixtures: a throwaway vault password that protects nothing"
 paths = ['''^extensions/molecule/fixtures/''']

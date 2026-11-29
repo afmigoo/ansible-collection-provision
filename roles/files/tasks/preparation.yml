@@ -1,105 +1,49 @@
 ---
+# files_list plus every files_list__<name> list, in name order (files_list first)
+- name: Merge the file lists
+  ansible.builtin.set_fact:
+    _files_list: >-
+      {{ lookup('community.general.merge_variables', '^files_list(__.+)?$', pattern_type='regex')
+         if files_list_merge | bool else files_list }}
+
 - name: Check the file list
   ansible.builtin.assert:
     that:
-      - __files_item.src is defined and __files_item.src is abs
-      - __files_item.dest is defined and __files_item.dest is abs and not __files_item.dest.endswith('/')
+      - _files_kinds | length == 1
+      # Tests run on the control machine, where the sources are
+      - __files_item.src is not defined or (__files_item.src is abs and __files_item.src is file)
+      - __files_item.template is not defined or (__files_item.template is abs and __files_item.template is file)
+      - __files_item.content is not defined or __files_item.content is string
+      # Normalized (no trailing slash, // or . and .. parts), so entries for the same file have the same dest
+      - __files_item.dest is defined and __files_item.dest is abs and __files_item.dest == __files_item.dest | normpath
       - __files_item.mode is not defined or __files_item.mode is string
-      - files_list | map(attribute='dest') | select('eq', __files_item.dest) | list | length == 1
+      - __files_item.dir_mode is not defined or __files_item.dir_mode is string
     fail_msg: >-
-      files_list entries need absolute src (on the control machine) and dest (on the host, a file path) paths, a quoted mode
-      (e.g. "0640") and a dest no other entry uses, got src={{ __files_item.src | default('') }}
-      dest={{ __files_item.dest | default('') }} mode={{ __files_item.mode | default('') }}
+      files_list entries need exactly one of src or template (absolute paths of files on the control machine) or content
+      (got {{ _files_kinds | join(', ') or 'none' }}), a normalized absolute dest file path on the host, and a quoted
+      mode and dir_mode (e.g. "0640"), got dest={{ __files_item.dest | default('') }}
+      source={{ __files_item.src | default(__files_item.template | default('')) }} mode={{ __files_item.mode | default('') }}
     quiet: true
-  loop: "{{ files_list }}"
+  vars:
+    _files_kinds: "{{ ['src', 'template', 'content'] | select('in', __files_item) | list }}"
+  loop: "{{ _files_list }}"
   loop_control:
     loop_var: __files_item
     label: "{{ __files_item.dest | default('') }}"
 
-- name: Check the sources on the control machine
-  delegate_to: localhost
-  become: false
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  block:
-    # Every sops format writes its metadata keys, among them the MAC as ENC[AES256_GCM,...] and lastmodified:
-    # json/binary "mac": "ENC[AES256_GCM,  (any whitespace, also minified), and one key per line in yaml
-    # mac: ENC[AES256_GCM,  dotenv sops_mac=ENC[AES256_GCM,  ini mac = ENC[AES256_GCM,
-    # Requiring both keeps plain files that merely quote a MAC out. grep reads binary files too, follows symlinks
-    # and fails (rc 2) on a missing source or a directory
-    - name: Find sources with a sops MAC
-      ansible.builtin.command:
-        argv:
-          - grep
-          - -Eq
-          - '"mac"[[:space:]]*:[[:space:]]*"ENC\[AES256_GCM,|^[[:space:]]*(mac: |sops_mac=|mac[[:space:]]*=[[:space:]]*)ENC\[AES256_GCM,'
-          - "{{ __files_item.src }}"
-      loop: "{{ files_list }}"
-      loop_control:
-        loop_var: __files_item
-        label: "{{ __files_item.src }}"
-      register: __files_detect_mac
-      changed_when: false
-      failed_when: __files_detect_mac.rc > 1
-      check_mode: false
-
-    - name: Find sources with a sops lastmodified date
-      ansible.builtin.command:
-        argv:
-          - grep
-          - -Eq
-          - '"lastmodified"[[:space:]]*:[[:space:]]*"|^[[:space:]]*(lastmodified: |sops_lastmodified=|lastmodified[[:space:]]*=[[:space:]]*)'
-          - "{{ __files_item.src }}"
-      loop: "{{ files_list }}"
-      loop_control:
-        loop_var: __files_item
-        label: "{{ __files_item.src }}"
-      register: __files_detect_date
-      changed_when: false
-      failed_when: __files_detect_date.rc > 1
-      check_mode: false
-
-- name: Remember the sops-encrypted sources
+# A later entry for the same dest replaces the earlier one as a whole, its keys are not merged
+- name: Keep the last entry for each dest
   ansible.builtin.set_fact:
-    _files_sops_srcs: >-
-      {{ files_list | zip(__files_detect_mac.results, __files_detect_date.results)
-         | selectattr('1.rc', 'eq', 0) | selectattr('2.rc', 'eq', 0) | map(attribute='0.src') | list }}
+    _files_list: "{{ _files_list | reverse | unique(attribute='dest', case_sensitive=true) | reverse | list }}"
 
-# The community.sops lookup runs the sops binary on the control machine. Without it the copy would fail with only
-# "No such file or directory: 'sops'"
-- name: Check sops on the control machine
-  when: _files_sops_srcs | length > 0
-  delegate_to: localhost
-  become: false
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  block:
-    - name: Run sops --version
-      ansible.builtin.command:
-        argv: [sops, --version]
-      environment:
-        SOPS_DISABLE_VERSION_CHECK: "true"
-      register: __files_sops_version
-      changed_when: false
-      failed_when: false
-      check_mode: false
-
-    - name: Assert sops is installed
-      ansible.builtin.assert:
-        that: __files_sops_version.rc == 0
-        fail_msg: >-
-          files_list has sops-encrypted sources ({{ _files_sops_srcs | join(', ') }}); install the sops binary on the
-          control machine to decrypt them
-        quiet: true
-
-# Failures in the copy are hidden by no_log for sops files and, for a new file, leave it world-readable before its
-# owner and mode are set, so check everything the copy needs on the host first
+# A failed copy of a new file leaves it world-readable before its owner and mode are set, so check everything the
+# copy needs on the host first
 - name: Check the destinations on the host
   block:
     - name: Look up the owners
       ansible.builtin.command:
         argv: [getent, passwd, "{{ __files_item.owner | default('root') }}"]
-      loop: "{{ files_list }}"
+      loop: "{{ _files_list }}"
       loop_control:
         loop_var: __files_item
         label: "{{ __files_item.owner | default('root') }}"
@@ -111,7 +55,7 @@
     - name: Look up the groups
       ansible.builtin.command:
         argv: [getent, group, "{{ __files_item.group | default('root') }}"]
-      loop: "{{ files_list }}"
+      loop: "{{ _files_list }}"
       loop_control:
         loop_var: __files_item
         label: "{{ __files_item.group | default('root') }}"
@@ -124,7 +68,7 @@
       ansible.builtin.stat:
         path: "{{ __files_item.dest | dirname }}"
         get_checksum: false
-      loop: "{{ files_list }}"
+      loop: "{{ _files_list }}"
       loop_control:
         loop_var: __files_item
         label: "{{ __files_item.dest | dirname }}"
@@ -134,7 +78,7 @@
       ansible.builtin.stat:
         path: "{{ __files_item.dest }}"
         get_checksum: false
-      loop: "{{ files_list }}"
+      loop: "{{ _files_list }}"
       loop_control:
         loop_var: __files_item
         label: "{{ __files_item.dest }}"
@@ -149,11 +93,11 @@
           - not (_files_is_link | bool)
           - ansible_check_mode or (_files_owner_ok | bool)
           - ansible_check_mode or (_files_group_ok | bool)
-          - ansible_check_mode or (_files_dir_ok | bool)
+          - ansible_check_mode or (_files_dir_ok | bool) or (__files_item.create_dirs | default(false) | bool)
         fail_msg: >-
           {{ __files_item.dest }} must not be a directory or a symlink, and its owner
           {{ __files_item.owner | default('root') }}, group {{ __files_item.group | default('root') }} and directory
-          {{ __files_item.dest | dirname }} must exist on the host
+          {{ __files_item.dest | dirname }} must exist on the host (or set create_dirs: true)
         quiet: true
       vars:
         # file would follow a link and change its target's owner and mode, copy would replace the link
@@ -167,7 +111,7 @@
           {{ __files_group.results[__files_index].rc == 0
              or __files_item.group | default('root') | string is match('^[0-9]+$') }}
         _files_dir_ok: "{{ __files_dest_dir.results[__files_index].stat.isdir | default(false) }}"
-      loop: "{{ files_list }}"
+      loop: "{{ _files_list }}"
       loop_control:
         loop_var: __files_item
         index_var: __files_index
@@ -176,4 +120,9 @@
 - name: Remember the destinations this run creates
   ansible.builtin.set_fact:
     _files_new_dests: >-
-      {{ files_list | zip(__files_dest.results) | rejectattr('1.stat.exists') | map(attribute='0.dest') | list }}
+      {{ _files_list | zip(__files_dest.results) | rejectattr('1.stat.exists') | map(attribute='0.dest') | list }}
+    # Only missing directories: file would also change the owner and mode of an existing one
+    _files_new_dirs: >-
+      {{ _files_list | zip(__files_dest_dir.results)
+         | selectattr('0.create_dirs', 'defined') | selectattr('0.create_dirs')
+         | rejectattr('1.stat.exists') | map(attribute='0') | list }}

@@ -10,7 +10,7 @@
     podman_enable: true
     podman_lab_users: [bob, alice, jack]
     podman_rootless_users: "{{ podman_lab_users }}"
-    # Copies nothing unless files_list is set
+    # Copies nothing unless files_list or a files_list__<name> list is set
     files_enable: true
   roles:
     - role: afmigoo.provision.base
@@ -28,6 +28,8 @@
     - name: Set up rootless podman for the lab users
       ansible.builtin.include_role:
         name: afmigoo.provision.podman
+        apply:
+          tags: [podman_lab]
       tags: [podman_lab]
 
     - name: Copy files

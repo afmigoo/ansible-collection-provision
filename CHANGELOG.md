@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+`agent_sandbox` no longer carries the owner's personal setup. It is split into a minimal base and one role
+per agent, and everything personal (rules, memories, skills, configs, extra tools) is now set through variables.
+
+- `agent_sandbox` sets up only what all agents share: the agent user with a private home, rootless podman
+  (`agent_sandbox_enable_podman`, new), the git SSH key, and the shared context in `~/.agents/`: `AGENTS.md`,
+  `skills/` (`agent_sandbox_skills`, from a directory on the control machine or a git repository, mirrored) and
+  `commands/` (`agent_sandbox_commands`). `agent_sandbox_files` puts any other file in the agent home through the
+  `files` role.
+  - `AGENTS.md` defaults to a short note for the agents (host, user, what the role set up), overwritten on every
+    run. An `agent_sandbox_files` entry with dest `.agents/AGENTS.md` replaces it; `--skip-tags
+    agent_sandbox_agents_md` leaves the file alone.
+  - The login shell is `agent_sandbox_shell`, default `/bin/bash` (was fish). `~/.local/bin` is on the PATH of bash
+    (the stock `~/.profile`) and fish (a conf.d snippet).
+  - It installs only git, ca-certificates, openssh-client and rsync (no more acl). The other tools (fish, tmux, vim,
+    jq, ripgrep, gh, glab, age, pipx, ...) go in a `base_packages__<name>` list, e.g. `base_packages__agent`.
+  - It no longer resets the agent's groups and adds none, and it doesn't check for sudo rights: grant or withhold
+    them yourself.
+  - The git SSH key is generated with `community.crypto.openssh_keypair` (new dependency) and never regenerated.
+    Skills (git checkouts and copies of local directories) are staged as root under
+    `/var/cache/afmigoo.provision/agent_sandbox/<user>/skills/`, readable but not writable by the agent, and the
+    agent mirrors them into `~/.agents/skills` itself.
+- No role uses `become`/`become_user` any more: the play provides root, files get their owner with `owner`/`group`,
+  and commands that must run as a user (claude, opencode, podman and vagrant probes) go through `runuser`.
+- `podman`: `podman_packages` no longer includes `acl`, which only let Ansible become the rootless users.
+- New role `claude_sandbox`: installs Claude Code (`claude_sandbox_version`, also `latest`), writes
+  `~/.claude/settings.json` from `claude_sandbox_settings` (no default content), links `~/.claude/CLAUDE.md`,
+  `~/.claude/skills` and `~/.claude/commands` to `~/.agents`, and installs `claude_sandbox_marketplaces` and
+  `claude_sandbox_plugins` with `claude plugin`.
+- New role `opencode_sandbox`: installs opencode (`opencode_sandbox_version`), writes
+  `~/.config/opencode/opencode.json` from `opencode_sandbox_config` (no default content) and links
+  `~/.config/opencode/AGENTS.md` and `~/.config/opencode/commands` to `~/.agents` (opencode reads `~/.agents/skills`
+  itself). Its verification asks opencode which skills and commands it loads.
+- New role `vagrant`: the former `agent_sandbox_enable_vagrant`, for any `vagrant_users`, each in their own libvirt
+  session (`qemu:///session`).
+- Playbooks: `agent_sandbox` is gone. `claude_sandbox` and `opencode_sandbox` run agent_sandbox and one agent on a
+  prepared host; `claude_sandbox_from_scratch` and `opencode_sandbox_from_scratch` add base, harden and files for a
+  fresh host. `verify` covers the new roles.
+- `files`: sops support is gone, and with it the `community.sops` dependency. `src` and `template` must be files on
+  the control machine, and `dest` a normalized path (no trailing slash, `//`, `.` or `..`).
+- `files`: an entry can be a `template` (rendered on the control machine, plain or vault-encrypted) or inline `content`
+  instead of `src`; `create_dirs` (with `dir_mode`) creates missing directories. Every `files_list__<name>` list is
+  added to `files_list` (merged with `community.general.merge_variables`, in name order after `files_list`); of the
+  entries with the same `dest` the last one wins as a whole (it was an error). `files_list_merge: false` leaves the
+  `files_list__<name>` lists out; `agent_sandbox` sets it when it runs the role with its own list.
+- `base`: every `base_packages__<name>` list is installed together with `base_packages` (merged the same way), so
+  roles and inventory groups can add packages without restating the defaults.
+- `base` and `harden`: the systemd-resolved DNS drop-in moved from base to harden (`harden_enable_dns`,
+  `harden_dns_servers`, tag `harden_dns`); harden's verification checks name resolution.
+
 ## 0.4.1
 
 - `agent_sandbox`: Claude Code no longer adds the claude.ai session link (the `Claude-Session` trailer and the PR-body

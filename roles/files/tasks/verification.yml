@@ -18,7 +18,7 @@
         that: __files_changed | length == 0
         fail_msg: "Missing or different on the host: {{ __files_changed | join(', ') }}"
       vars:
-        # Results are in files_list order; the sops results are censored by no_log, so take dest from files_list
+        # Results are in _files_list order
         __files_changed: >-
-          {{ (files_list | zip(__files_sops_copy.results) | selectattr('1.changed') | map(attribute='0.dest') | list)
-             + (files_list | zip(__files_plain_copy.results) | selectattr('1.changed') | map(attribute='0.dest') | list) }}
+          {{ (_files_list | zip(__files_plain_copy.results) | selectattr('1.changed') | map(attribute='0.dest') | list)
+             + (_files_list | zip(__files_template_copy.results) | selectattr('1.changed') | map(attribute='0.dest') | list) }}

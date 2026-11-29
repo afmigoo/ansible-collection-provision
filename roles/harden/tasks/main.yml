@@ -6,6 +6,11 @@
       ansible.builtin.import_tasks: preparation.yml
       tags: [harden, always]
 
+    - name: DNS
+      ansible.builtin.import_tasks: _main/dns.yml
+      when: harden_enable_dns | bool
+      tags: [harden, harden_dns]
+
     - name: Disable IPv6
       ansible.builtin.import_tasks: _main/ipv6.yml
       when: harden_enable_ipv6_disable | bool

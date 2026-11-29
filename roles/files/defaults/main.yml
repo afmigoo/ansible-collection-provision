@@ -2,12 +2,19 @@
 # Master gate, the role does nothing unless enabled
 files_enable: false
 
-# Files to copy from the control machine to the host, e.g.
-#   - src: "{{ inventory_dir }}/../files/app.env"   # absolute path on the control machine
-#     dest: /etc/app/app.env                         # absolute path on the host, its directory must exist
+# Files to put on the host, e.g.
+#   - src: "{{ inventory_dir }}/../files/app.env"   # absolute path on the control machine; or template/content
+#     dest: /etc/app/app.env                         # absolute path on the host
 #     owner: root                                    # default root
 #     group: root                                    # default root
 #     mode: "0600"                                   # default 0600
-# src may be plain, ansible-vault encrypted (run with a vault password) or sops-encrypted (needs the sops binary
-# and its key on the control machine). Sops files are written as `sops decrypt` prints them, see the README.
+#     create_dirs: false                             # true: create its missing directories (owner, group, dir_mode)
+#     dir_mode: "0755"                               # mode of the directories create_dirs makes
+# Each entry has exactly one of src (copied; plain or ansible-vault encrypted), template (a Jinja template on the
+# control machine, plain or ansible-vault encrypted) or content (an inline string).
+# Every files_list__<name> list is put on the host too. The lists are merged with community.general.merge_variables
+# in name order (files_list first, then the files_list__* lists sorted by name); of the entries with the same dest the
+# last one wins as a whole.
 files_list: []
+# false: only files_list, the files_list__* lists are left out (for roles that include this one with their own list)
+files_list_merge: true

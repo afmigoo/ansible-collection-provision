@@ -9,7 +9,8 @@
     upgrade: safe
   when: base_upgrade | bool
 
+# base_packages plus every base_packages__<name> list
 - name: Install base packages
   ansible.builtin.apt:
-    name: "{{ base_packages }}"
+    name: "{{ lookup('community.general.merge_variables', '^base_packages(__.+)?$', pattern_type='regex') }}"
     state: present

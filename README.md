@@ -50,7 +50,6 @@ files_list__agent:
 | `afmigoo.provision.claude_sandbox_from_scratch` | base (with upgrade), harden, agent_sandbox, claude_sandbox, files |
 | `afmigoo.provision.opencode_sandbox` | agent_sandbox, opencode_sandbox |
 | `afmigoo.provision.opencode_sandbox_from_scratch` | base (with upgrade), harden, agent_sandbox, opencode_sandbox, files |
-| `afmigoo.provision.podman_lab` | base (with upgrade), podman for lab users `bob`, `alice`, `jack` (`podman_lab_users`), files |
 | `afmigoo.provision.verify` | verification of every role enabled for the host |
 
 Playbook names follow one convention (shared with sibling collections):
@@ -204,7 +203,7 @@ host's own subnet. No playbook runs it; add it to your own after `agent_sandbox`
 
 ### Files
 
-The `*_from_scratch` playbooks and `basic_hardening` and `podman_lab` end with
+The `*_from_scratch` playbooks and `basic_hardening` end with
 `afmigoo.provision.files`, which puts `files_list` and the `files_list__<name>`
 lists on the host (nothing when they are empty). Each entry has exactly one of
 `src` (a file copied from the control machine, plain or ansible-vault

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Removed the `podman_lab` playbook.
+
 ## 0.5.0
 
 `agent_sandbox` no longer carries the owner's personal setup. It is split into a minimal base and one role

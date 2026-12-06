@@ -1,0 +1,16 @@
+---
+# Handlers run in this order. daemon-reload alone updates the properties systemd reports for an active slice but
+# not its cgroup files (seen on systemd 257); starting a unit in the slice makes systemd write them, also back to
+# the defaults when a drop-in was removed. Check mode skips the command
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Apply the slice resources
+  ansible.builtin.command:
+    argv: [systemd-run, "--slice={{ __podman_slice.name }}", --wait, --quiet, --collect, /bin/true]
+  loop: "{{ _podman_slices }}"
+  loop_control:
+    loop_var: __podman_slice
+    label: "{{ __podman_slice.name }}"
+  changed_when: true

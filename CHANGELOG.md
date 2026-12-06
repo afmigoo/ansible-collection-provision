@@ -3,6 +3,14 @@
 ## Unreleased
 
 - Removed the `podman_lab` playbook.
+- `podman`: opt-in resource limits on `user.slice` (all users, so all rootless containers). `podman_user_slice_resources` (keys `memory_low`,
+  `memory_high`, `memory_max`, `cpu_weight`, `cpu_quota`, `tasks_max`) becomes a drop-in on `user.slice`
+  (`/etc/systemd/system/user.slice.d/50-podman-resources.conf`, tag `podman_slices`); empty (the default) removes
+  it. No other slice is touched. After the daemon-reload a no-op `systemd-run --slice=user.slice` makes systemd write
+  the values to the slice's cgroup (a reload alone doesn't for an active slice). Verification checks the values
+  systemd reports, the cgroup files, and that each rootless user's
+  `user@<uid>.service` has the memory, cpu and pids controllers. The README explains how this fits with
+  `afmigoo.selfhosted`'s per-container and per-app limits.
 
 ## 0.5.0
 

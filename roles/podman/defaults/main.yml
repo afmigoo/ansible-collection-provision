@@ -19,3 +19,22 @@ podman_linger: true
 
 # Verification also runs a throwaway container from this image as each user; empty skips it
 podman_verify_image: ""
+
+# Resource limits for user.slice, which holds every rootless container (and the users' login sessions), written as
+# a drop-in (/etc/systemd/system/user.slice.d/50-podman-resources.conf); the role touches no other slice. Keys:
+# memory_low, memory_high, memory_max (bytes with K/M/G/T, a percentage of RAM or infinity), cpu_weight (1-10000),
+# cpu_quota (e.g. 200%), tasks_max (a number, a percentage or infinity). Empty: no drop-in, and a stale one is removed
+podman_user_slice_resources: {}
+
+# Private, not meant to be overridden: the slices the role writes drop-ins for
+_podman_slices:
+  - name: user.slice
+    resources: "{{ podman_user_slice_resources }}"
+# Private: resource key -> systemd directive, the D-Bus property and the cgroup v2 file verification reads it back from
+_podman_slice_directives:
+  memory_low: {directive: MemoryLow, property: MemoryLow, cgroup: memory.low}
+  memory_high: {directive: MemoryHigh, property: MemoryHigh, cgroup: memory.high}
+  memory_max: {directive: MemoryMax, property: MemoryMax, cgroup: memory.max}
+  cpu_weight: {directive: CPUWeight, property: CPUWeight, cgroup: cpu.weight}
+  cpu_quota: {directive: CPUQuota, property: CPUQuotaPerSecUSec, cgroup: cpu.max}
+  tasks_max: {directive: TasksMax, property: TasksMax, cgroup: pids.max}

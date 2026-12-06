@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Removed the `podman_lab` playbook.
 - `podman`: opt-in resource limits on `user.slice` (all users, so all rootless containers).

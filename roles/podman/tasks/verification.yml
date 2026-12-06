@@ -7,6 +7,190 @@
         database: passwd
       check_mode: false
 
+    # Slices first: podman starting units as the rootless users makes systemd rewrite user.slice's cgroup, which
+    # would hide a drop-in that was reloaded but never applied
+    # Raw D-Bus values (what systemctl show prints, without its formatting): bytes, plain numbers,
+    # CPUQuotaPerSecUSec in microseconds, 2^64-1 for infinity
+    - name: Read the slices' resource properties
+      ansible.builtin.command:
+        argv:
+          - busctl
+          - get-property
+          - org.freedesktop.systemd1
+          - "/org/freedesktop/systemd1/unit/{{ __podman_slice.name | replace('.', '_2e') }}"
+          - org.freedesktop.systemd1.Slice
+          - MemoryLow
+          - MemoryHigh
+          - MemoryMax
+          - CPUWeight
+          - CPUQuotaPerSecUSec
+          - TasksMax
+      loop: "{{ _podman_slices | selectattr('resources') | list }}"
+      loop_control:
+        loop_var: __podman_slice
+        label: "{{ __podman_slice.name }}"
+      register: __podman_slice_props
+      changed_when: false
+      check_mode: false
+
+    # Percentages of RAM are resolved by systemd against MemTotal
+    - name: Read the memory size
+      ansible.builtin.slurp:
+        src: /proc/meminfo
+      register: __podman_meminfo
+      when: _podman_slices | selectattr('resources') | list | length > 0
+
+    - name: Assert the slices have the configured resources
+      ansible.builtin.assert:
+        that:
+          - __podman_mismatch | length == 0
+        fail_msg: "{{ __podman_result.__podman_slice.name }}: {{ __podman_mismatch }}"
+        quiet: true
+      vars:
+        __podman_res: "{{ __podman_result.__podman_slice.resources }}"
+        __podman_props: >-
+          {{ dict(['MemoryLow', 'MemoryHigh', 'MemoryMax', 'CPUWeight', 'CPUQuotaPerSecUSec', 'TasksMax']
+          | zip(__podman_result.stdout_lines | map('regex_replace', '^t ', '') | map('int'))) }}
+        __podman_memtotal: >-
+          {{ ((__podman_meminfo.content | b64decode | regex_findall('MemTotal: *[0-9]+') | first).split()[1] | int) * 1024 }}
+        __podman_mismatch: >-
+          {%- set bad = [] -%}
+          {%- for key, value in __podman_res | dictsort -%}
+            {%- set prop = _podman_slice_directives[key].property -%}
+            {%- set actual = __podman_props[prop] | int -%}
+            {%- set v = value | string -%}
+            {%- if v == 'infinity' -%}
+              {%- set ok = actual == 18446744073709551615 -%}
+            {%- elif v.endswith('%') and key.startswith('memory_') -%}
+              {%- set ok = (actual - __podman_memtotal | int * (v[:-1] | float) / 100) | abs <= 1048576 -%}
+            {%- elif v.endswith('%') and key == 'cpu_quota' -%}
+              {%- set ok = actual == ((v[:-1] | float) * 10000) | round | int -%}
+            {%- elif v.endswith('%') -%}
+              {# TasksMax=N% is resolved against the kernel's task limit, so only check that it is set #}
+              {%- set ok = actual < 18446744073709551615 -%}
+            {%- elif key.startswith('memory_') -%}
+              {%- set ok = actual == v | human_to_bytes -%}
+            {%- else -%}
+              {%- set ok = actual == v | int -%}
+            {%- endif -%}
+            {%- if not ok -%}
+              {%- set _ = bad.append(key ~ ' is ' ~ v ~ ' but systemd has ' ~ prop ~ '=' ~ actual) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ bad | join('; ') }}
+      loop: "{{ __podman_slice_props.results }}"
+      loop_control:
+        loop_var: __podman_result
+        label: "{{ __podman_result.__podman_slice.name }}"
+
+    # The cgroup files are what the kernel enforces; systemd writes them only when it realizes the slice
+    - name: Read the slices' cgroup files
+      ansible.builtin.command:
+        argv: "{{ ['cat'] + (__podman_slice.resources | dictsort | map('first') | map('extract', _podman_slice_directives)
+          | map(attribute='cgroup') | list) }}"
+        chdir: "/sys/fs/cgroup/{{ __podman_slice.name }}"
+      loop: "{{ _podman_slices | selectattr('resources') | list }}"
+      loop_control:
+        loop_var: __podman_slice
+        label: "{{ __podman_slice.name }}"
+      register: __podman_slice_cgroups
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # Compared with the properties checked above: max is infinity, memory is rounded down to pages, and cpu.max is
+    # "<quota> <period>" in microseconds per period
+    - name: Assert the slices' cgroups enforce the configured resources
+      ansible.builtin.assert:
+        that:
+          - __podman_cgroup.rc == 0
+          - __podman_mismatch | length == 0
+        fail_msg: >-
+          /sys/fs/cgroup/{{ __podman_cgroup.__podman_slice.name }}:
+          {{ __podman_cgroup.stderr if __podman_cgroup.rc != 0 else __podman_mismatch }}
+        quiet: true
+      vars:
+        __podman_cgroup: "{{ __podman_pair[1] }}"
+        __podman_props: >-
+          {{ dict(['MemoryLow', 'MemoryHigh', 'MemoryMax', 'CPUWeight', 'CPUQuotaPerSecUSec', 'TasksMax']
+          | zip(__podman_pair[0].stdout_lines | map('regex_replace', '^t ', '') | map('int'))) }}
+        __podman_mismatch: >-
+          {%- set bad = [] -%}
+          {%- for key, line in __podman_cgroup.__podman_slice.resources | dictsort | map('first') | zip(__podman_cgroup.stdout_lines) -%}
+            {%- set d = _podman_slice_directives[key] -%}
+            {%- set prop = __podman_props[d.property] | int -%}
+            {%- set f = line.split() -%}
+            {%- if key == 'cpu_quota' -%}
+              {%- set ok = (f[0] == 'max') if prop == 18446744073709551615
+                else (f[0] != 'max' and f[0] | int == (prop * (f[1] | int) / 1000000) | round | int) -%}
+            {%- elif f[0] == 'max' -%}
+              {%- set ok = prop == 18446744073709551615 -%}
+            {%- elif key.startswith('memory_') -%}
+              {%- set ok = f[0] | int == (prop // 4096) * 4096 or f[0] | int == prop -%}
+            {%- else -%}
+              {%- set ok = f[0] | int == prop -%}
+            {%- endif -%}
+            {%- if not ok -%}
+              {%- set _ = bad.append(d.cgroup ~ ' is ' ~ line ~ ' but systemd has ' ~ d.property ~ '=' ~ prop) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ bad | join('; ') }}
+      loop: "{{ __podman_slice_props.results | zip(__podman_slice_cgroups.results) | list }}"
+      loop_control:
+        loop_var: __podman_pair
+        label: "{{ __podman_pair[1].__podman_slice.name }}"
+
+    - name: Look for stale slice resource drop-ins
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ __podman_slice.name }}.d/50-podman-resources.conf"
+      loop: "{{ _podman_slices | rejectattr('resources') | list }}"
+      loop_control:
+        loop_var: __podman_slice
+        label: "{{ __podman_slice.name }}"
+      register: __podman_stale_dropins
+
+    - name: Assert slices without resources have no drop-in
+      ansible.builtin.assert:
+        that:
+          - not __podman_result.stat.exists
+        fail_msg: >-
+          /etc/systemd/system/{{ __podman_result.__podman_slice.name }}.d/50-podman-resources.conf exists
+          although {{ __podman_result.__podman_slice.name }} has no resources configured
+        quiet: true
+      loop: "{{ __podman_stale_dropins.results }}"
+      loop_control:
+        loop_var: __podman_result
+        label: "{{ __podman_result.__podman_slice.name }}"
+
+    # The user manager only runs with lingering (or a login); its cgroup must have these controllers
+    # for per-container and per-app limits (afmigoo.selfhosted) to work
+    - name: Read the controllers delegated to each rootless user's manager
+      ansible.builtin.slurp:
+        src: "/sys/fs/cgroup/user.slice/user-{{ _podman_uid }}.slice/user@{{ _podman_uid }}.service/cgroup.controllers"
+      vars:
+        _podman_uid: "{{ (ansible_facts['getent_passwd'].get(__podman_user) or ['', ''])[1] }}"
+      loop: "{{ podman_rootless_users }}"
+      loop_control:
+        loop_var: __podman_user
+      register: __podman_controllers
+      failed_when: false
+      when: podman_linger | bool
+
+    - name: Assert the user managers can limit memory, CPU and tasks
+      ansible.builtin.assert:
+        that:
+          - __podman_result.content is defined
+          - (__podman_result.content | b64decode).split() is superset(['memory', 'cpu', 'pids'])
+        fail_msg: >-
+          user@.service of {{ __podman_result.__podman_user }} lacks memory, cpu or pids:
+          {{ (__podman_result.content | b64decode | trim) if __podman_result.content is defined else __podman_result.msg | default('') }}
+        quiet: true
+      loop: "{{ __podman_controllers.results }}"
+      loop_control:
+        loop_var: __podman_result
+        label: "{{ __podman_result.__podman_user }}"
+      when: podman_linger | bool
+
     # An empty XDG_RUNTIME_DIR makes podman use the user's own (/run/user/<uid>) instead of one inherited from root
     - name: Run podman info as each rootless user
       ansible.builtin.command:

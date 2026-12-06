@@ -14,3 +14,7 @@
       ansible.builtin.import_tasks: _main/rootless.yml
       when: podman_enable_rootless | bool
       tags: [podman, podman_rootless]
+
+    - name: Host-wide resource slices
+      ansible.builtin.import_tasks: _main/slices.yml
+      tags: [podman, podman_slices]

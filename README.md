@@ -11,7 +11,7 @@ Ansible collection to provision, set up and harden Debian (12, 13) and Ubuntu
 |------|--------------|
 | `afmigoo.provision.base` | Waits for the host, installs base packages (`base_packages` plus every `base_packages__<name>` list), optionally upgrades |
 | `afmigoo.provision.harden` | DNS servers for systemd-resolved, IPv6 off (GRUB drop-in, reboots), `devsec.hardening.os_hardening` and `ssh_hardening`, ufw deny-by-default with ssh and extra ports allowed. Tune the devsec roles with their own `os_*` / `ssh_*` variables |
-| `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering |
+| `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering; opt-in limits on `user.slice` (all users, so all rootless containers) |
 | `afmigoo.provision.agent_sandbox` | `agent` user with a private home, rootless podman, a git SSH key and the context shared by coding agents in `~/.agents` (`AGENTS.md`, skills, commands); installs no agent |
 | `afmigoo.provision.claude_sandbox` | Claude Code for the agent user: pinned install, `settings.json`, plugins, links to `~/.agents` |
 | `afmigoo.provision.opencode_sandbox` | opencode for the agent user: pinned binary, `opencode.json`, links to `~/.agents` |
@@ -200,6 +200,76 @@ becomes setuid root and may attach to `virbr0` only. The users join the `kvm`
 group; synced folders are off since they need root. On a VM host this needs
 nested virtualization, and the default network's 192.168.122.0/24 must not be the
 host's own subnet. No playbook runs it; add it to your own after `agent_sandbox`.
+
+### Podman resource slices
+
+On a host that runs several rootless apps, limits come in three levels, each a
+systemd cgroup further up the tree:
+
+| Level | Where | Set by |
+|-------|-------|--------|
+| One container | the container's unit | `container_resources` of the container role in `afmigoo.selfhosted` |
+| One app (all containers of its service user) | drop-in on `user-<uid>.slice` | `container_user_resources` in `afmigoo.selfhosted` |
+| All users: every rootless container and login session (opt-in) | drop-in on `user.slice` | `podman_user_slice_resources` here |
+
+The podman role writes the top level to
+`/etc/systemd/system/user.slice.d/50-podman-resources.conf`, reloads
+systemd and then starts a no-op unit in the slice (`systemd-run --slice=user.slice
+--wait /bin/true`): a reload alone changes what systemd reports for an active
+slice but not its cgroup files, at least on systemd 257. It touches no other slice: system
+services are protected by limiting `user.slice`, not by reserving resources in `system.slice`.
+This level is opt-in: `podman_user_slice_resources` is empty by default, and then the
+role writes nothing (it only removes its own drop-in if an earlier run wrote one). Set it
+only if you want to limit everything in `user.slice`: all rootless containers and every
+user's login sessions; rootless containers can't be put in a slice of their own. It takes
+the same keys as `container_resources` (example for an 8 GiB host):
+
+```yaml
+podman_user_slice_resources:
+  memory_low: 2G        # MemoryLow=: bytes with K/M/G/T, 0-100% of RAM or infinity
+  cpu_weight: 25        # CPUWeight=: 1-10000, systemd's default is 100
+  memory_high: 6656M    # MemoryHigh=: throttled and reclaimed above this
+  memory_max: 7G        # MemoryMax=: OOM-killed inside the slice above this
+  # cpu_quota: 200%     # CPUQuota=: a cap even on an idle host (100% is one CPU)
+  # tasks_max: 8192     # TasksMax=: a number, 0-100% or infinity
+```
+
+The role checks the values before writing them. Its verification compares them
+with the slice's properties as systemd reports them (the values behind
+`systemctl show`, read with `busctl`) and those with the slice's cgroup files
+(`/sys/fs/cgroup/<slice>/memory.low` and so on), which the kernel enforces. It also checks
+that each rootless user's `user@<uid>.service` has the `memory`, `cpu` and `pids`
+controllers, which the two lower levels need (systemd delegates them by default).
+
+How the levels interact:
+
+- `user.slice` holds every user: the rootless apps and the admins' login sessions.
+- cgroup v2 caps a child's memory protection at its parent's, so `memory_low` on
+  an app's `user-<uid>.slice` protects nothing unless `user.slice` has a
+  `memory_low` at least as large as the sum of the apps' own.
+- `cpu_weight` only matters while CPUs are contended. `cpu_quota` caps even when
+  the host is otherwise idle.
+
+Suggested values (not defaults) for a server that idles most of the time and
+runs one busy app at a time, where system services must not be throttled and
+nothing outside the containers may be OOM-killed:
+
+- No `cpu_quota` anywhere: weights only act under contention, so a busy app gets
+  every core.
+- `user.slice`: `cpu_weight: 25`, so system services, at the default 100, get
+  four times its share under contention; `memory_max` = RAM minus about 1 to 1.5G, `memory_high` a few
+  hundred MB below it, so the slice is throttled before anything is killed (this
+  matters most without swap). An OOM then stays inside `user.slice` and hits a
+  container. What stays outside the cap (about 1 to 1.5G) is left for system
+  services.
+- Admin login users also live in `user.slice` and get no protection of their own.
+- `afmigoo.selfhosted` runs its `s3_mount` rclone units as system units in their
+  own `selfhosted.slice`, next to `user.slice`, with its own
+  limits. Leave room for it when you size the `user.slice` cap.
+
+IO is not covered: the io controller isn't delegated to rootless users, and
+`IOWeight=` on `user.slice` needs an IO scheduler that honours it, which often
+isn't the case on virtio disks.
 
 ### Files
 

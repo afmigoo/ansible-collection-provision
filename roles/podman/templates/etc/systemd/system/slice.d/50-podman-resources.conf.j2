@@ -1,0 +1,5 @@
+# Managed by Ansible (afmigoo.provision.podman), rendered for /etc/systemd/system/{{ __podman_slice.name }}.d/
+[Slice]
+{% for key, value in __podman_slice.resources | dictsort %}
+{{ _podman_slice_directives[key].directive }}={{ value }}
+{% endfor %}

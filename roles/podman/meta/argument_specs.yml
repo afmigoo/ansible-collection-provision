@@ -4,6 +4,7 @@ argument_specs:
     short_description: Install podman and set up rootless users
     description:
       - Installs podman, gives each rootless user its own subuid/subgid range and enables lingering.
+      - Optionally sets resource limits on user.slice, which holds the rootless containers.
       - Users must exist already.
     author: afmigoo
     options:
@@ -37,10 +38,39 @@ argument_specs:
         type: bool
         default: true
         description: Enable systemd lingering for the rootless users.
+      podman_user_slice_resources:
+        type: dict
+        default: {}
+        description:
+          - Resource limits for user.slice (every user, so all rootless containers and login sessions), written to
+            /etc/systemd/system/user.slice.d/50-podman-resources.conf.
+          - Its memory_low must cover the memory_low of the user-<uid>.slice units below it, or theirs has no effect.
+          - Empty writes no drop-in and removes the role's earlier one.
+        options:
+          memory_low:
+            type: raw
+            description: MemoryLow=, memory the slice keeps under pressure. Bytes with K/M/G/T, 0-100% of RAM or infinity.
+          memory_high:
+            type: raw
+            description: MemoryHigh=, above this the slice is throttled and reclaimed. Same format as memory_low.
+          memory_max:
+            type: raw
+            description: MemoryMax=, hard limit; the kernel OOM-kills inside the slice above it. Same format as memory_low.
+          cpu_weight:
+            type: int
+            description: CPUWeight=, 1-10000 (systemd default 100); only matters when CPUs are contended.
+          cpu_quota:
+            type: str
+            description: CPUQuota=, e.g. 200% for two CPUs' worth; caps the slice even on an idle host.
+          tasks_max:
+            type: raw
+            description: TasksMax=, a number, 0-100% of the kernel limit or infinity.
   verification:
     short_description: Verify podman
     description:
       - Runs podman info as each rootless user and, with podman_verify_image, a throwaway container.
+      - Checks the user.slice resources and that each rootless user's systemd manager has the memory,
+        cpu and pids controllers.
     author: afmigoo
     options:
       podman_verify_image:
@@ -52,3 +82,11 @@ argument_specs:
         elements: str
         default: []
         description: Users to check.
+      podman_linger:
+        type: bool
+        default: true
+        description: Check the controllers of each rootless user's user@<uid>.service (it runs only with lingering).
+      podman_user_slice_resources:
+        type: dict
+        default: {}
+        description: Resources user.slice must have; empty checks that the role's drop-in is absent.

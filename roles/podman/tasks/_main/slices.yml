@@ -1,0 +1,40 @@
+---
+- name: Create the slice drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ __podman_slice.name }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ _podman_slices }}"
+  loop_control:
+    loop_var: __podman_slice
+    label: "{{ __podman_slice.name }}"
+  when: __podman_slice.resources | length > 0
+
+- name: Write the slice resource drop-ins
+  ansible.builtin.template:
+    src: etc/systemd/system/slice.d/50-podman-resources.conf.j2
+    dest: "/etc/systemd/system/{{ __podman_slice.name }}.d/50-podman-resources.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    lstrip_blocks: true
+  loop: "{{ _podman_slices }}"
+  loop_control:
+    loop_var: __podman_slice
+    label: "{{ __podman_slice.name }}"
+  when: __podman_slice.resources | length > 0
+  notify: [Reload systemd, Apply the slice resources]
+
+# Only our own drop-in; the directory may hold others
+- name: Remove slice resource drop-ins that are no longer configured
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ __podman_slice.name }}.d/50-podman-resources.conf"
+    state: absent
+  loop: "{{ _podman_slices }}"
+  loop_control:
+    loop_var: __podman_slice
+    label: "{{ __podman_slice.name }}"
+  when: __podman_slice.resources | length == 0
+  notify: [Reload systemd, Apply the slice resources]

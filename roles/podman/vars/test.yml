@@ -4,3 +4,11 @@ podman_enable: true
 # The scenario's prepare.yml creates these users
 podman_rootless_users: [bob, alice, jack]
 podman_verify_image: docker.io/library/busybox:1.37
+# Small values in every format (size, percentage, infinity, number) and every key
+podman_user_slice_resources:
+  memory_low: 32M
+  memory_high: 85%
+  memory_max: infinity
+  cpu_weight: 50
+  cpu_quota: 150%
+  tasks_max: 2048

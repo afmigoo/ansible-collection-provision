@@ -1,16 +1,27 @@
 ---
-# Collections in requirements.yml are not covered: Dependabot has no Ansible Galaxy ecosystem
+# Collections in requirements.yml are not covered: Dependabot has no Ansible Galaxy ecosystem.
+# One weekly pull request for both ecosystems (multi-ecosystem group), and no patch-only bumps.
 version: 2
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: weekly
 updates:
   - package-ecosystem: pip
     directory: /
-    schedule:
-      interval: weekly
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-patch]
     cooldown:
       default-days: 7
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-patch]
     cooldown:
       default-days: 7

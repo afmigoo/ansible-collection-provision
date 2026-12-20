@@ -5,8 +5,8 @@
 
 - name: Check the settings
   ansible.builtin.assert:
-    that: ansible_facts['os_family'] == 'Debian'
-    fail_msg: Needs Debian (got {{ ansible_facts['os_family'] }}).
+    that: ansible_facts['os_family'] in ['Debian', 'Alpine']
+    fail_msg: Needs Debian, Ubuntu or Alpine (got {{ ansible_facts['os_family'] }}).
     quiet: true
 
 - name: Look up the agent user

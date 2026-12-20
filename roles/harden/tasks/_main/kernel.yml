@@ -1,10 +1,18 @@
 ---
 # apport sets fs.suid_dumpable=2 at every boot, undoing the sysctl drop-in's 0
 - name: Remove apport on Ubuntu
-  ansible.builtin.apt:
+  ansible.builtin.package:
     name: apport
     state: absent
   when: ansible_facts['distribution'] == 'Ubuntu'
+
+# busybox's sysctl and modprobe don't take the drop-ins' globs and install lines; these replace them, and Alpine's
+# sysctl service applies /etc/sysctl.d at boot with whichever sysctl is installed
+- name: Install procps sysctl and kmod on Alpine
+  ansible.builtin.package:
+    name: [procps-ng, kmod]
+    state: present
+  when: ansible_facts['os_family'] == 'Alpine'
 
 # Sorts after the distro's own drop-ins (Ubuntu's 10-*.conf, systemd's 50-default.conf), so its values win at boot
 - name: Write the sysctl drop-in

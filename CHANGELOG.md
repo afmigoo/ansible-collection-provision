@@ -34,6 +34,27 @@
   on, options set); the harden ones dry-run converge first, and their verify also reads the running sysctls,
   modprobe, apt and the login methods the running sshd allows.
 
+- Alpine 3.24 and 3.25 support in every role but `vagrant` (see the README's Alpine section):
+  - Packages are installed with the `package` module from dicts of lists: `default` for every host, and `Debian`
+    (also Ubuntu) or `Alpine` for packages named differently. `base_packages` and every `base_packages__<name>`
+    are such dicts now (`base_packages__agent: {default: [fish]}`; plain lists no longer work), merged with the lists
+    of the same key appended, and so is `podman_packages`. The roles refresh the apt cache or apk index first, as
+    before.
+  - `base`: IPv6 off through extlinux's `default_kernel_opts`; the `Update GRUB` handler is now
+    `Update the boot loader`.
+  - `harden`: ufw from the community repository and its OpenRC service; procps-ng and kmod for the sysctl and
+    modprobe drop-ins; automatic updates are a daily `/etc/periodic/daily/apk-upgrade` run by crond. No DNS servers
+    (no systemd-resolved). The sshd reload uses the service module (`sshd` on Alpine).
+  - `podman`: the `cgroups` service at boot and the `tun` module; no lingering, and `podman_user_slice_resources`
+    fails without systemd. `podman_packages` has `uidmap` under `Debian` and `shadow` and `runuser` under
+    `Alpine`.
+  - `agent_sandbox`: bash and runuser, and `~/.local/bin` on the login PATH through a block in `~/.profile`.
+  - `claude_sandbox`: libgcc, libstdc++ and ripgrep, with `env.USE_BUILTIN_RIPGREP` `"0"` in `settings.json` unless
+    `claude_sandbox_settings` sets it. `opencode_sandbox`: the musl build, with GNU tar for unpacking it.
+- Molecule: Alpine 3.24 (boxomatic's box) is a fifth platform in every scenario but `vagrant` and `podman-full`.
+  `podman` is tested by `podman-defaults` and `podman-full` (with `user.slice` resources, systemd platforms only),
+  both dry-running converge first.
+
 ## 0.6.0
 
 - Removed the `podman_lab` playbook.

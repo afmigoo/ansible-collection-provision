@@ -1,0 +1,41 @@
+---
+# Tests the podman role with user.slice resources on top of podman-defaults: converge and verify run it with
+# roles/podman/vars/test-full.yml (vars_from: test-full), and verification reads the slice's properties and cgroup
+# files back. Only the systemd platforms: Alpine has no user.slice, and the role refuses slice resources there.
+# check runs converge dry on the fresh hosts first. prepare.yml is podman-defaults' (the apt cache, the rootless users).
+platforms:
+  - name: molecule-debian-12
+    box: debian/bookworm64
+    cpus: 1
+    memory: 1024
+  - name: molecule-debian-13
+    box: debian/trixie64
+    cpus: 1
+    memory: 1024
+  # As in config.yml
+  - name: molecule-ubuntu-2404
+    box: cloud-image/ubuntu-24.04-amd64
+    box_url: file://${MOLECULE_SCENARIO_DIRECTORY}/../boxes/ubuntu-24.04.json
+    cpus: 1
+    memory: 2048
+  - name: molecule-ubuntu-2604
+    box: cloud-image/ubuntu-26.04-amd64
+    box_url: file://${MOLECULE_SCENARIO_DIRECTORY}/../boxes/ubuntu-26.04.json
+    cpus: 1
+    memory: 2048
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../podman-defaults/prepare.yml
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy

@@ -1,17 +1,22 @@
 ---
-# Only what this role itself uses; more tools go in a base_packages__<name> list (afmigoo.provision.base)
-- name: Install the agent sandbox packages
+- name: Update the apt cache
   ansible.builtin.apt:
-    name:
-      - git
-      - ca-certificates
-      # ssh-keygen, which generates the agent's git SSH key
-      - openssh-client
-      # mirrors git skills into ~/.agents/skills
-      - rsync
-    state: present
     update_cache: true
     cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
+# The apk module reports a refresh alone as a change; it installs nothing
+- name: Update the apk index
+  community.general.apk:
+    update_cache: true
+  changed_when: false
+  when: ansible_facts['os_family'] == 'Alpine'
+
+# Only what this role itself uses; more tools go in a base_packages__<name> dict (afmigoo.provision.base)
+- name: Install the agent sandbox packages
+  ansible.builtin.package:
+    name: "{{ _agent_sandbox_packages['default'] + _agent_sandbox_packages[ansible_facts['os_family']] }}"
+    state: present
 
 - name: Stat the agent shell
   ansible.builtin.stat:
@@ -24,7 +29,7 @@
     that: __agent_sandbox_shell_stat.stat.exists or ansible_check_mode
     fail_msg: >-
       agent_sandbox_shell {{ agent_sandbox_shell }} doesn't exist; install its package first, e.g. with
-      base_packages__agent: [{{ agent_sandbox_shell | basename }}] (afmigoo.provision.base)
+      base_packages__agent: {default: [{{ agent_sandbox_shell | basename }}]} (afmigoo.provision.base)
     quiet: true
 
 # No groups are managed: a new user gets no supplementary groups, and other roles (e.g. vagrant) may add groups such
@@ -46,7 +51,7 @@
     group: "{{ agent_sandbox_user }}"
     mode: "0700"
 
-# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login.
+# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login (Alpine: the block below).
 # ~/.agents: claude_sandbox and opencode_sandbox check for it
 - name: Create the agent's base directories
   ansible.builtin.file:
@@ -61,3 +66,22 @@
     - .agents
   loop_control:
     loop_var: __agent_sandbox_dir
+
+# Alpine's /etc/skel has no ~/.profile; this block does what Debian's stock one does for ~/.local/bin, and leaves the
+# rest of the file alone
+- name: Put ~/.local/bin on the login PATH on Alpine
+  ansible.builtin.blockinfile:
+    path: "{{ agent_sandbox_home }}/.profile"
+    marker: "# {mark} afmigoo.provision.agent_sandbox: ~/.local/bin on the PATH"
+    block: |
+      case ":$PATH:" in
+        *":$HOME/.local/bin:"*) ;;
+        *) PATH="$HOME/.local/bin:$PATH" ;;
+      esac
+    create: true
+    owner: "{{ agent_sandbox_user }}"
+    group: "{{ agent_sandbox_user }}"
+    mode: "0644"
+  when:
+    - ansible_facts['os_family'] == 'Alpine'
+    - _agent_sandbox_user_ready | bool

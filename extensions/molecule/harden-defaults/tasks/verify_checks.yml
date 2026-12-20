@@ -41,6 +41,15 @@
   register: __harden_uu
   changed_when: false
   failed_when: __harden_uu.stdout | trim != "value='1'"
+  when: ansible_facts['os_family'] == 'Debian'
+
+# Lists what crond's run-parts would run, which skips names it doesn't take
+- name: Ask run-parts for the daily scripts
+  ansible.builtin.command: run-parts --test /etc/periodic/daily
+  register: __harden_daily
+  changed_when: false
+  failed_when: "'/etc/periodic/daily/apk-upgrade' not in __harden_daily.stdout_lines"
+  when: ansible_facts['os_family'] == 'Alpine'
 
 # sftp is sshd_config's own Subsystem line, which the drop-in must leave working (scp uses it)
 - name: Check that sshd still has the sftp subsystem

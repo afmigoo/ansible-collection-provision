@@ -11,7 +11,7 @@ agent_sandbox_enable_context: true
 
 agent_sandbox_user: agent
 agent_sandbox_home: "/home/{{ agent_sandbox_user }}"
-# Login shell; another shell than bash needs its package, e.g. base_packages__agent: [fish]
+# Login shell; another shell than bash needs its package, e.g. base_packages__agent: {default: [fish]}
 agent_sandbox_shell: /bin/bash
 
 # Skills, mirrored to ~/.agents/skills/<name>/ (files the source no longer has are removed), e.g.
@@ -32,3 +32,11 @@ agent_sandbox_commands: []
 # under the agent home, owner and group are the agent, create_dirs is true. An entry for .agents/AGENTS.md replaces
 # the role's default one (host, user and what the role set up)
 agent_sandbox_files: []
+
+# Private, not meant to be overridden: the packages the role uses itself, on every host and by OS family. ssh-keygen
+# generates the agent's git SSH key, rsync mirrors git skills into ~/.agents/skills; Alpine also gets what Debian
+# always has, bash (the default agent_sandbox_shell) and runuser
+_agent_sandbox_packages:
+  default: [git, ca-certificates, rsync]
+  Debian: [openssh-client]
+  Alpine: [openssh-client-default, openssh-keygen, bash, runuser]

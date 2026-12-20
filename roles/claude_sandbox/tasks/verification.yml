@@ -22,14 +22,14 @@
         src: "{{ claude_sandbox_home }}/.claude/settings.json"
       register: __claude_sandbox_settings_file
       failed_when: false
-      when: claude_sandbox_settings | length > 0
+      when: _claude_sandbox_settings | length > 0
 
     - name: Assert Claude Code
       ansible.builtin.assert:
         that:
           - __claude_sandbox_version.rc == 0
           - claude_sandbox_version == 'latest' or claude_sandbox_version in __claude_sandbox_version.stdout
-          - _claude_sandbox_current | combine(claude_sandbox_settings, recursive=true) == _claude_sandbox_current
+          - _claude_sandbox_current | combine(_claude_sandbox_settings, recursive=true) == _claude_sandbox_current
         fail_msg: >-
           claude --version: {{ __claude_sandbox_version.stdout | default('') }}{{ __claude_sandbox_version.msg | default('') }}
           (expected {{ claude_sandbox_version }}), or settings.json lacks some of claude_sandbox_settings

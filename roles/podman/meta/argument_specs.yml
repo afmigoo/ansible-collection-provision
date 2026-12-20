@@ -4,7 +4,9 @@ argument_specs:
     short_description: Install podman and set up rootless users
     description:
       - Installs podman, gives each rootless user its own subuid/subgid range and enables lingering.
-      - Optionally sets resource limits on user.slice, which holds the rootless containers.
+      - Optionally sets resource limits on user.slice, which holds the rootless containers (systemd only).
+      - On Alpine, also starts the cgroups service at boot and loads the tun module, which rootless containers need;
+        there is no lingering.
       - Users must exist already.
     author: afmigoo
     options:
@@ -17,10 +19,29 @@ argument_specs:
         default: true
         description: Set up subordinate ids and lingering for podman_rootless_users.
       podman_packages:
-        type: list
-        elements: str
-        default: [podman, podman-compose, uidmap]
-        description: Packages to install.
+        type: dict
+        default:
+          default: [podman, podman-compose]
+          Debian: [uidmap]
+          Alpine: [shadow, runuser]
+        description:
+          - Packages to install, by OS family. The C(default) list goes on every host, the list named after the
+            host's OS family (C(Debian), which covers Ubuntu, or C(Alpine)) only there.
+          - The family lists hold the subordinate id tools (uidmap; shadow on Alpine, whose podman brings newuidmap)
+            and, on Alpine, runuser for the verification.
+        options:
+          default:
+            type: list
+            elements: str
+            description: Packages for every host.
+          Debian:
+            type: list
+            elements: str
+            description: Packages for Debian and Ubuntu hosts only.
+          Alpine:
+            type: list
+            elements: str
+            description: Packages for Alpine hosts only.
       podman_rootless_users:
         type: list
         elements: str
@@ -37,7 +58,7 @@ argument_specs:
       podman_linger:
         type: bool
         default: true
-        description: Enable systemd lingering for the rootless users.
+        description: Enable systemd lingering for the rootless users. Alpine has no systemd and skips it.
       podman_user_slice_resources:
         type: dict
         default: {}
@@ -46,6 +67,7 @@ argument_specs:
             /etc/systemd/system/user.slice.d/50-podman-resources.conf.
           - Its memory_low must cover the memory_low of the user-<uid>.slice units below it, or theirs has no effect.
           - Empty writes no drop-in and removes the role's earlier one.
+          - Needs systemd; on Alpine it must stay empty.
         options:
           memory_low:
             type: raw
@@ -85,7 +107,9 @@ argument_specs:
       podman_linger:
         type: bool
         default: true
-        description: Check the controllers of each rootless user's user@<uid>.service (it runs only with lingering).
+        description:
+          - Check the controllers of each rootless user's user@<uid>.service (it runs only with lingering). Skipped
+            without systemd.
       podman_user_slice_resources:
         type: dict
         default: {}

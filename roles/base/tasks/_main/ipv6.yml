@@ -1,26 +1,40 @@
 ---
-- name: Ensure grub.d exists
-  ansible.builtin.file:
-    path: /etc/default/grub.d
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
+- name: Add ipv6.disable=1 to the GRUB command line
+  when: ansible_facts['os_family'] == 'Debian'
+  block:
+    - name: Ensure grub.d exists
+      ansible.builtin.file:
+        path: /etc/default/grub.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
 
-# A drop-in appends to the distro's command line instead of replacing it
-- name: Add ipv6.disable=1 to the kernel command line
-  ansible.builtin.template:
-    src: etc/default/grub.d/95-disable-ipv6.cfg.j2
-    dest: /etc/default/grub.d/95-disable-ipv6.cfg
-    owner: root
-    group: root
-    mode: "0644"
-    lstrip_blocks: true
+    # A drop-in appends to the distro's command line instead of replacing it
+    - name: Add ipv6.disable=1 to the kernel command line
+      ansible.builtin.template:
+        src: etc/default/grub.d/95-disable-ipv6.cfg.j2
+        dest: /etc/default/grub.d/95-disable-ipv6.cfg
+        owner: root
+        group: root
+        mode: "0644"
+        lstrip_blocks: true
+      notify:
+        - Update the boot loader
+        - Reboot for kernel command line changes
+
+# extlinux has no drop-ins: the option goes into the installer's default_kernel_opts, the other options stay
+- name: Add ipv6.disable=1 to the extlinux command line
+  ansible.builtin.replace:
+    path: /etc/update-extlinux.conf
+    regexp: '^(default_kernel_opts="(?![^"]*\bipv6\.disable=1\b)[^"]*)"'
+    replace: '\1 ipv6.disable=1"'
+  when: ansible_facts['os_family'] == 'Alpine'
   notify:
-    - Update GRUB
+    - Update the boot loader
     - Reboot for kernel command line changes
 
-# Also catches a run that changed the drop-in but failed before its handlers ran
+# Also catches a run that changed the command line but failed before its handlers ran
 - name: Read the running kernel command line
   ansible.builtin.slurp:
     src: /proc/cmdline
@@ -34,5 +48,5 @@
     - base_reboot | bool
     - "'ipv6.disable=1' not in (__base_cmdline.content | b64decode)"
   notify:
-    - Update GRUB
+    - Update the boot loader
     - Reboot for kernel command line changes

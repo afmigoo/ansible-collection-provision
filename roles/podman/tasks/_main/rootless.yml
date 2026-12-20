@@ -14,7 +14,7 @@
       grep -q "^{{ __podman_user }}:" /etc/subuid || usermod --add-subuids "$start-$end" {{ __podman_user }}
       grep -q "^{{ __podman_user }}:" /etc/subgid || usermod --add-subgids "$start-$end" {{ __podman_user }}
       echo changed
-    executable: /bin/bash
+    executable: /bin/sh
   loop: "{{ podman_rootless_users }}"
   loop_control:
     loop_var: __podman_user
@@ -28,4 +28,6 @@
   loop: "{{ podman_rootless_users }}"
   loop_control:
     loop_var: __podman_user
-  when: podman_linger | bool
+  when:
+    - podman_linger | bool
+    - ansible_facts['service_mgr'] == 'systemd'

@@ -1,0 +1,19 @@
+---
+# Tests the podman role with only its required vars: converge and verify run it with roles/podman/vars/test.yml
+# (vars_from: test): three rootless users, lingering, no slice resources; verification runs a container as each
+# user. check runs converge dry on the fresh hosts first. prepare.yml refreshes the apt cache (for that dry run) and
+# creates the rootless users.
+provisioner:
+  name: ansible
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy

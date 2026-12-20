@@ -1,0 +1,5 @@
+#!/bin/sh
+# {{ harden_managed_header }}
+# Upgrade every installed package daily from /etc/apk/repositories (crond runs /etc/periodic/daily), logged to syslog.
+# Running services keep their old binaries until restarted, a new kernel until the next reboot
+apk upgrade --update-cache --no-interactive --quiet 2>&1 | logger -t apk-upgrade

@@ -1,7 +1,8 @@
 # afmigoo.provision
 
-Ansible collection to provision, set up and harden Debian (12, 13) and Ubuntu
-(24.04, 26.04) boxes: cloud servers and local Vagrant VMs.
+Ansible collection to provision, set up and harden Debian (12, 13), Ubuntu
+(24.04, 26.04) and Alpine (3.24, 3.25) boxes: cloud servers and local Vagrant VMs.
+See [Alpine](#alpine) for what differs there.
 
 ## Contents
 
@@ -9,9 +10,9 @@ Ansible collection to provision, set up and harden Debian (12, 13) and Ubuntu
 
 | Role | What it does |
 |------|--------------|
-| `afmigoo.provision.base` | Waits for the host, installs base packages (`base_packages` plus every `base_packages__<name>` list), optionally upgrades, IPv6 off (GRUB drop-in, reboots) |
-| `afmigoo.provision.harden` | DNS servers for systemd-resolved, hardening sysctls (`harden_sysctl` plus every `harden_sysctl__<name>` dict) and unused network protocol modules blocked, sshd with key logins only and no weak key exchanges or MACs, ufw deny-by-default with ssh and extra ports allowed, automatic updates |
-| `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering; opt-in limits on `user.slice` (all users, so all rootless containers) |
+| `afmigoo.provision.base` | Waits for the host, installs base packages (`base_packages` plus every `base_packages__<name>` dict, by OS family), optionally upgrades, IPv6 off (GRUB drop-in, extlinux on Alpine; reboots) |
+| `afmigoo.provision.harden` | DNS servers for systemd-resolved, hardening sysctls (`harden_sysctl` plus every `harden_sysctl__<name>` dict) and unused network protocol modules blocked, sshd with key logins only and no weak key exchanges or MACs, ufw deny-by-default with ssh and extra ports allowed, automatic updates (unattended-upgrades, a daily `apk upgrade` on Alpine) |
+| `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering; opt-in limits on `user.slice` (all users, so all rootless containers; systemd only) |
 | `afmigoo.provision.agent_sandbox` | `agent` user with a private home, rootless podman, a git SSH key and the context shared by coding agents in `~/.agents` (`AGENTS.md`, skills, commands); installs no agent |
 | `afmigoo.provision.claude_sandbox` | Claude Code for the agent user: pinned install, `settings.json`, plugins, links to `~/.agents` |
 | `afmigoo.provision.opencode_sandbox` | opencode for the agent user: pinned binary, `opencode.json`, links to `~/.agents` |
@@ -25,16 +26,21 @@ Each role also has a `verification` entry point (`tasks_from: verification`).
 
 `base_packages`, `harden_sysctl` and `files_list` take additions from several places: every
 variable named `base_packages__<name>`, `harden_sysctl__<name>` or `files_list__<name>` (e.g. in a group's
-vars) is added to them, so nobody has to restate the defaults. The lists are
+vars) is added to them, so nobody has to restate the defaults. They are
 merged with `community.general.merge_variables` in name order: the plain
-variable first, then the `__<name>` ones sorted by name. Of `files_list` entries
+variable first, then the `__<name>` ones sorted by name. `base_packages` is a dict of lists: `default` for every
+host, `Debian` (Debian and Ubuntu) or `Alpine` for packages named differently there; the lists of the same key are
+appended. Of `files_list` entries
 with the same `dest` the last one wins as a whole. `agent_sandbox` runs the files
 role with its own list and `files_list_merge: false`, so only the files role's own
 run puts the `files_list__<name>` lists on the host.
 
 ```yaml
 # group_vars/agents.yml
-base_packages__agent: [fish, jq, ripgrep]
+base_packages__agent:
+  default: [fish, jq, ripgrep]
+  Debian: [bind9-dnsutils]
+  Alpine: [bind-tools]
 files_list__agent:
   - content: "set -g mouse on\n"
     dest: /etc/tmux.conf
@@ -120,7 +126,27 @@ The role is a small baseline of its own, not a CIS benchmark:
   (rootless podman), IP forwarding (container and libvirt networks) and IPv6 router advertisements are left alone.
   Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
 - **Automatic updates**: unattended-upgrades with the apt timers on, using the distro's origins
-  (`/etc/apt/apt.conf.d/50unattended-upgrades`). Nothing reboots for a new kernel.
+  (`/etc/apt/apt.conf.d/50unattended-upgrades`). On Alpine, `/etc/periodic/daily/apk-upgrade` runs
+  `apk upgrade --update-cache` from crond every night, logged to syslog. Nothing reboots for a new kernel.
+
+### Alpine
+
+Alpine 3.24 and 3.25 run every role but `vagrant`. What differs from Debian and Ubuntu:
+
+- Alpine's `community` repository, which has podman, ufw and shadow, gets fixes only until the next stable release,
+  so on 3.24 those packages are no longer updated since 3.25 came out. `main` gets two years.
+- `base` turns IPv6 off through extlinux's `default_kernel_opts` (`/etc/update-extlinux.conf`, the installer's boot
+  loader); on a host that boots another way set `base_enable_ipv6_disable: false`.
+- `harden` sets no DNS servers (there is no systemd-resolved), installs `procps-ng` and `kmod` (busybox's `sysctl`
+  and `modprobe` don't read the drop-ins' globs and `install` lines) and enables crond for the daily upgrade.
+- `podman` enables the `cgroups` service at boot and loads `tun`, which rootless containers need. There is no
+  lingering and no `user.slice`: `podman_linger` is skipped and `podman_user_slice_resources` must stay empty.
+- `agent_sandbox` installs bash (the default shell) and adds a block to the agent's `~/.profile` that puts
+  `~/.local/bin` on the PATH, which Alpine's empty `/etc/skel` doesn't.
+- `claude_sandbox` installs the musl build's libraries and ripgrep, with `USE_BUILTIN_RIPGREP=0` in `settings.json`;
+  `opencode_sandbox` installs the musl build.
+
+The Molecule tests run on Alpine 3.24 only: there is no 3.25 Vagrant box yet.
 
 ### Agent sandbox
 
@@ -132,11 +158,14 @@ bash and fish.
 
 `agent_sandbox` installs only the packages it needs itself (git, ssh-keygen,
 rsync). It adds the agent to no groups, so it has no sudo unless you grant it.
-Put more tools for the agent in a `base_packages__<name>` list,
+Put more tools for the agent in a `base_packages__<name>` dict,
 which the `*_from_scratch` playbooks install with base:
 
 ```yaml
-base_packages__agent: [fish, jq, ripgrep, make, gh, python3-venv, pipx]
+base_packages__agent:
+  default: [fish, jq, ripgrep, make, pipx]
+  Debian: [gh, python3-venv]
+  Alpine: [github-cli]
 ```
 
 The shared context in `~/.agents`: `AGENTS.md` defaults to a short note for the
@@ -358,17 +387,16 @@ for secrets (gitleaks) and workflow problems (actionlint, zizmor). The Molecule 
 
 ### Molecule tests
 
-`extensions/molecule/` has one scenario per role (`podman`,
-`agent_sandbox`, `claude_sandbox`, `opencode_sandbox`, `vagrant`, `files`) or, for
-roles moved to that layout, `<role>-defaults` with only the required vars and
-`<role>-full` with every part on (`base-defaults`, `base-full`, `harden-defaults`,
-`harden-full`);
+`extensions/molecule/` has one scenario per role (`agent_sandbox`, `claude_sandbox`,
+`opencode_sandbox`, `vagrant`, `files`) or, for roles moved to that layout, `<role>-defaults`
+with only the required vars and `<role>-full` with every part on (`base-defaults`, `base-full`,
+`harden-defaults`, `harden-full`, `podman-defaults`, `podman-full`);
 the playbooks only combine roles and are syntax-checked in CI. Each scenario runs its role alone with the role's test vars,
 `roles/<role>/vars/test.yml` (`import_role` with `vars_from: test`; `test-full.yml` and
 `test-<variant>.yml` in the others; the role never loads them itself). A scenario's `prepare.yml` sets up what the role expects
-from the host, e.g. the users for `podman` or `agent_sandbox` for the agent roles.
-Each boots four VMs (`vagrant` only the two Debian ones) with vagrant-libvirt,
-Debian 12 and 13 (1 vCPU, 1 GiB) and Ubuntu 24.04 and 26.04 (1 vCPU, 2 GiB), runs
+from the host, e.g. the users for `podman-defaults` or `agent_sandbox` for the agent roles.
+Each boots five VMs (`vagrant` only the two Debian ones, `podman-full` all but Alpine) with vagrant-libvirt,
+Debian 12 and 13 and Alpine 3.24 (1 vCPU, 1 GiB) and Ubuntu 24.04 and 26.04 (1 vCPU, 2 GiB), runs
 prepare, converge, idempotence, then the role's `verification` entry point on all
 of them at once, and destroys them.
 
@@ -378,17 +406,17 @@ make test                   # all of them, one VM at a time (molecule test --all
 make destroy                # clean up after an interrupted run
 ```
 
-Scenarios run sequentially, so a test never uses more than one scenario's four
-VMs (4 vCPU, 6 GiB) at a time. Don't pass `--workers` above 1 on a small host.
+Scenarios run sequentially, so a test never uses more than one scenario's five
+VMs (5 vCPU, 7 GiB) at a time. Don't pass `--workers` above 1 on a small host.
 
-The harden scenarios run converge in check mode on the fresh hosts first
+The harden and podman scenarios run converge in check mode on the fresh hosts first
 (`check` before `converge`); the base ones can't (empty apt lists on the Debian
 boxes until the role refreshes them). The base ones turn IPv6 off, so their hosts reboot;
-base refreshes the apt cache itself, while the harden ones' `prepare.yml` does it
+base refreshes the apt cache itself, while the harden ones' `prepare.yml` does it, and the apk index
 (in the playbooks base runs first). The harden scenarios' verify adds
 `harden-defaults/tasks/verify_checks.yml`: the running sysctls, modprobe, apt's
-unattended-upgrades switch, sshd's sftp subsystem and the login methods the running
-sshd allows.
+unattended-upgrades switch or run-parts' list of daily scripts, sshd's sftp subsystem and the login methods the
+running sshd allows. `podman-full` sets `user.slice` resources and leaves out Alpine, which has no systemd.
 
 `files` copies plain and vault-encrypted fixtures and checks their contents. The
 vault password in `extensions/molecule/fixtures/` is a throwaway test secret,

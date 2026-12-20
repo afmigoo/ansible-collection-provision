@@ -23,10 +23,17 @@
         path: "{{ agent_sandbox_home }}/.agents"
       register: __agent_sandbox_context_stat
 
-    # Only bash and fish get ~/.local/bin from this role. runuser -l starts the agent's login shell, as sudo -iu would
+    # Only bash and fish get ~/.local/bin from this role. runuser -l starts the agent's login shell with a clean
+    # environment, as sudo -iu would; that shell runs non-interactive, which Alpine's bash doesn't count as a login,
+    # so it execs the shell again with --login
     - name: Print the PATH of the agent's login shell
       ansible.builtin.command:
-        argv: [runuser, -l, "{{ agent_sandbox_user }}", -c, echo $PATH]
+        argv:
+          - runuser
+          - -l
+          - "{{ agent_sandbox_user }}"
+          - -c
+          - exec {{ agent_sandbox_shell | quote }} --login -c 'echo $PATH'
         # $PATH is for the login shell, not the module
         expand_argument_vars: false
       register: __agent_sandbox_path

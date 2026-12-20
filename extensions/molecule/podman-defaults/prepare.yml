@@ -1,0 +1,22 @@
+---
+# The boxes' apt lists are empty or stale, and the check step's dry run of the role's own refresh changes nothing,
+# so the dry run couldn't find podman without this refresh
+- name: Prepare
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Refresh the apt cache
+      ansible.builtin.apt:
+        update_cache: true
+      when: ansible_facts['os_family'] == 'Debian'
+
+    # Same users as podman_rootless_users in roles/podman/vars/test.yml
+    - name: Create the rootless test users
+      ansible.builtin.user:
+        name: "{{ __prepare_user }}"
+        shell: /bin/sh
+        create_home: true
+      loop: [bob, alice, jack]
+      loop_control:
+        loop_var: __prepare_user

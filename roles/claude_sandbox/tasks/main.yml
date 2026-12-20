@@ -16,7 +16,7 @@
 
         - name: Settings
           ansible.builtin.import_tasks: _main/settings.yml
-          when: claude_sandbox_settings | length > 0
+          when: _claude_sandbox_settings | length > 0
           tags: [claude_sandbox, claude_sandbox_settings]
 
         - name: Links to the shared context

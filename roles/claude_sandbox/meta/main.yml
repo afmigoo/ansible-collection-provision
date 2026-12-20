@@ -13,4 +13,8 @@ galaxy_info:
       versions:
         - noble
         - resolute
+    # Galaxy's schema knows no recent Alpine versions; 3.24 and 3.25 are supported
+    - name: Alpine
+      versions:
+        - all
 dependencies: []

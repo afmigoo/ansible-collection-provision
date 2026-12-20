@@ -3,14 +3,31 @@
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
 
-- name: Upgrade installed packages
+# The apk module reports a refresh alone as a change; it installs nothing
+- name: Update the apk index
+  community.general.apk:
+    update_cache: true
+  changed_when: false
+  when: ansible_facts['os_family'] == 'Alpine'
+
+- name: Upgrade installed packages with apt
   ansible.builtin.apt:
     upgrade: safe
-  when: base_upgrade | bool
+  when:
+    - base_upgrade | bool
+    - ansible_facts['os_family'] == 'Debian'
 
-# base_packages plus every base_packages__<name> list
+- name: Upgrade installed packages with apk
+  community.general.apk:
+    upgrade: true
+  when:
+    - base_upgrade | bool
+    - ansible_facts['os_family'] == 'Alpine'
+
+# The default and the host's OS family lists of base_packages and every base_packages__<name> dict
 - name: Install base packages
-  ansible.builtin.apt:
-    name: "{{ lookup('community.general.merge_variables', '^base_packages(__.+)?$', pattern_type='regex') }}"
+  ansible.builtin.package:
+    name: "{{ _base_packages }}"
     state: present

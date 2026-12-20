@@ -49,15 +49,6 @@
   changed_when: false
   failed_when: __harden_sshd_config.stdout_lines | select('match', 'subsystem sftp ') | list | length == 0
 
-# The running sshd, not just its config: it must offer only its Ed25519 host key. OpenSSH 10 writes the
-# "# host:port banner" comments to stdout too
-- name: Ask sshd for its host keys
-  ansible.builtin.command: ssh-keyscan -t rsa,ecdsa,ed25519 127.0.0.1
-  register: __harden_keyscan
-  changed_when: false
-  failed_when: >-
-    __harden_keyscan.stdout_lines | reject('match', '#') | map('split') | map(attribute=1) | list != ['ssh-ed25519']
-
 # BatchMode never prompts; the refusal lists the methods sshd would still accept
 - name: Try a login without a key
   ansible.builtin.command: >-

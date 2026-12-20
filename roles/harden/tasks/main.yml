@@ -11,11 +11,6 @@
       when: harden_enable_dns | bool
       tags: [harden, harden_dns]
 
-    - name: Disable IPv6
-      ansible.builtin.import_tasks: _main/ipv6.yml
-      when: harden_enable_ipv6_disable | bool
-      tags: [harden, harden_ipv6]
-
     - name: Harden the kernel
       ansible.builtin.import_tasks: _main/kernel.yml
       when: harden_enable_kernel | bool
@@ -31,7 +26,7 @@
       when: harden_enable_ufw | bool
       tags: [harden, harden_ufw]
 
-    - name: Unattended upgrades
-      ansible.builtin.import_tasks: _main/updates.yml
-      when: harden_enable_updates | bool
-      tags: [harden, harden_updates]
+    - name: Automatic updates
+      ansible.builtin.import_tasks: _main/auto_updates.yml
+      when: harden_enable_auto_updates | bool
+      tags: [harden, harden_auto_updates]

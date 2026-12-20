@@ -17,3 +17,8 @@
       ansible.builtin.import_tasks: _main/packages.yml
       when: base_enable_packages | bool
       tags: [base, base_packages]
+
+    - name: Disable IPv6
+      ansible.builtin.import_tasks: _main/ipv6.yml
+      when: base_enable_ipv6_disable | bool
+      tags: [base, base_ipv6]

@@ -5,73 +5,24 @@ harden_enable: false
 harden_managed_header: Managed by Ansible (afmigoo.provision.harden), local changes will be overwritten
 
 harden_enable_dns: true
-harden_enable_ipv6_disable: true
 harden_enable_kernel: true
 harden_enable_ssh: true
 harden_enable_ufw: true
-harden_enable_updates: true
+harden_enable_auto_updates: true
 
 # Written to a systemd-resolved drop-in; skipped on hosts without systemd-resolved
 harden_dns_servers:
   - 1.1.1.1
   - 8.8.8.8
-# Reboot when the kernel command line changed (needed for IPv6 to go away)
-harden_reboot: true
 
-# Sysctls merged over the role's own (_harden_sysctl_defaults) by key, e.g. {kernel.yama.ptrace_scope: 2}; keys may be
-# globs like net.ipv4.conf.*.rp_filter
-harden_sysctl_overrides: {}
-# Kernel modules that can't be loaded, not even by an unprivileged socket() call autoloading them
-harden_kernel_blocked_modules:
-  - dccp
-  - sctp
-  - rds
-  - tipc
-
-# "prohibit-password" lets root in with a key only
-harden_ssh_permit_root_login: prohibit-password
-harden_ssh_password_login: false
-harden_ssh_allow_tcp_forwarding: false
-
-harden_ufw_ssh_port: 22
-# Extra ports to allow besides ssh
-#   - {port: 443}                                       # proto: tcp (default), udp or any
-#   - {port: 51820, proto: udp, comment: WireGuard}     # comment: harden_ufw_comment by default, "" for none
-# Only adds rules; removing an entry doesn't close the port
-harden_ufw_allowed_ports: []
-# Comment of the extra port rules that don't set their own
-harden_ufw_comment: Managed by Ansible (afmigoo.provision.harden)
-
-# Private, not meant to be overridden: PermitRootLogin as sshd spells it, also for an unquoted yes/no (a YAML bool)
-_harden_ssh_permit_root_login: >-
-  {{ (('yes' if harden_ssh_permit_root_login else 'no') if harden_ssh_permit_root_login is boolean
-      else harden_ssh_permit_root_login) }}
-# Private: the only host key and user key types sshd accepts, certificates included
-_harden_ssh_ed25519_algorithms: >-
-  ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com
-# Private: removed from OpenSSH's default key exchanges and MACs. NIST curves, 2048-bit and group-exchange DH (whose
-# moduli file can hold small primes), SHA-1, 64-bit tags and MACs computed before encryption
-_harden_ssh_kex_removed:
-  - ecdh-sha2-nistp256
-  - ecdh-sha2-nistp384
-  - ecdh-sha2-nistp521
-  - diffie-hellman-group14-sha256
-  - diffie-hellman-group14-sha1
-  - diffie-hellman-group-exchange-sha256
-  - diffie-hellman-group-exchange-sha1
-  - diffie-hellman-group1-sha1
-_harden_ssh_macs_removed:
-  - umac-64-etm@openssh.com
-  - hmac-sha1-etm@openssh.com
-  - umac-64@openssh.com
-  - umac-128@openssh.com
-  - hmac-sha2-256
-  - hmac-sha2-512
-  - hmac-sha1
-
-# Private: the sysctls the role sets. Unprivileged user namespaces, IP forwarding and IPv6 router advertisements are
-# left alone: rootless podman, container and libvirt networks and SLAAC need them
-_harden_sysctl_defaults:
+# Written to /etc/sysctl.d/90-harden.conf together with every harden_sysctl__<name> dict (e.g.
+# harden_sysctl__debug: {kernel.yama.ptrace_scope: 0}), so other roles and inventory groups can add or change keys
+# without restating these. Merged with community.general.merge_variables in name order: harden_sysctl first, then the
+# harden_sysctl__* dicts sorted by name, a later value winning. Keys may be globs; a glob that matches nothing (the
+# net.ipv6 ones while IPv6 is off) is skipped, a plain key that doesn't exist fails. Unprivileged user namespaces, IP
+# forwarding and IPv6 router advertisements are left alone: rootless podman, container and libvirt networks and SLAAC
+# need them
+harden_sysctl:
   # Kernel addresses and the kernel log are for root only
   kernel.kptr_restrict: 2
   kernel.dmesg_restrict: 1
@@ -102,12 +53,53 @@ _harden_sysctl_defaults:
   net.ipv4.conf.*.accept_source_route: 0
   net.ipv4.icmp_echo_ignore_broadcasts: 1
   net.ipv4.icmp_ignore_bogus_error_responses: 1
-# Private: the IPv6 ones, only set while IPv6 stays on (with it off in the kernel these keys don't exist)
-_harden_sysctl_ipv6_defaults:
   net.ipv6.conf.*.accept_redirects: 0
   net.ipv6.conf.*.accept_source_route: 0
-# Private: what the sysctl drop-in sets
-_harden_sysctl: >-
-  {{ _harden_sysctl_defaults
-     | combine({} if harden_enable_ipv6_disable | bool else _harden_sysctl_ipv6_defaults)
-     | combine(harden_sysctl_overrides) }}
+# Kernel modules that can't be loaded, not even by an unprivileged socket() call autoloading them
+harden_kernel_blocked_modules:
+  - dccp
+  - sctp
+  - rds
+  - tipc
+
+# "prohibit-password" lets root in with a key only
+harden_ssh_permit_root_login: prohibit-password
+harden_ssh_password_login: false
+harden_ssh_allow_tcp_forwarding: false
+
+harden_ufw_ssh_port: 22
+# Extra ports to allow besides ssh
+#   - {port: 443}                                       # proto: tcp (default), udp or any
+#   - {port: 51820, proto: udp, comment: WireGuard}     # comment: harden_ufw_comment by default, "" for none
+# Only adds rules; removing an entry doesn't close the port
+harden_ufw_allowed_ports: []
+# Comment of the extra port rules that don't set their own
+harden_ufw_comment: Managed by Ansible (afmigoo.provision.harden)
+
+# Private, not meant to be overridden: PermitRootLogin as sshd spells it, also for an unquoted yes/no (a YAML bool)
+_harden_ssh_permit_root_login: >-
+  {{ (('yes' if harden_ssh_permit_root_login else 'no') if harden_ssh_permit_root_login is boolean
+      else harden_ssh_permit_root_login) }}
+# Private: removed from OpenSSH's default key exchanges and MACs. NIST curves, 2048-bit and group-exchange DH (whose
+# moduli file can hold small primes), SHA-1, 64-bit tags and MACs computed before encryption
+_harden_ssh_kex_removed:
+  - ecdh-sha2-nistp256
+  - ecdh-sha2-nistp384
+  - ecdh-sha2-nistp521
+  - diffie-hellman-group14-sha256
+  - diffie-hellman-group14-sha1
+  - diffie-hellman-group-exchange-sha256
+  - diffie-hellman-group-exchange-sha1
+  - diffie-hellman-group1-sha1
+_harden_ssh_macs_removed:
+  - umac-64-etm@openssh.com
+  - hmac-sha1-etm@openssh.com
+  - umac-64@openssh.com
+  - umac-128@openssh.com
+  - hmac-sha2-256
+  - hmac-sha2-512
+  - hmac-sha1
+
+# Private: harden_sysctl and every harden_sysctl__<name> dict, merged
+# override: a later dict changing a key is the point, not a mistake
+_harden_sysctl: "{{ lookup('community.general.merge_variables', '^harden_sysctl(__.+)?$', pattern_type='regex', override='ignore') }}"

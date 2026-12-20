@@ -3,10 +3,9 @@ argument_specs:
   main:
     short_description: Harden a Debian or Ubuntu box
     description:
-      - Points systemd-resolved at fixed DNS servers, disables IPv6 on the kernel command line, sets hardening sysctls
-        and blocks unused network protocol modules, limits sshd to key logins with Ed25519 keys, enables ufw with
-        deny-by-default incoming and turns on unattended upgrades.
-      - The first run reboots the host when the kernel command line changes.
+      - Points systemd-resolved at fixed DNS servers, sets hardening sysctls and blocks unused network protocol
+        modules, limits sshd to key logins without weak key exchanges and MACs, enables ufw with deny-by-default
+        incoming and turns on automatic updates.
     author: afmigoo
     options:
       harden_enable:
@@ -26,27 +25,47 @@ argument_specs:
         elements: str
         default: [1.1.1.1, 8.8.8.8]
         description: DNS servers for systemd-resolved.
-      harden_enable_ipv6_disable:
-        type: bool
-        default: true
-        description: Add ipv6.disable=1 to the kernel command line via a GRUB drop-in.
       harden_enable_kernel:
         type: bool
         default: true
         description:
-          - Write /etc/sysctl.d/90-harden.conf and apply it, and block O(harden_kernel_blocked_modules) in
-            /etc/modprobe.d/harden.conf. Removes apport on Ubuntu, which would reset fs.suid_dumpable at boot.
-          - Restricts kernel pointers, dmesg, ptrace (descendants only), unprivileged BPF, kexec and SysRq, protects
-            links and files in sticky directories, turns off core dumps of setuid programs, turns on SYN cookies,
-            and ignores redirects and source routes on every interface. Unprivileged user namespaces, IP forwarding,
-            reverse path filtering (systemd's loose mode) and IPv6 router advertisements are left alone.
-      harden_sysctl_overrides:
+          - Write /etc/sysctl.d/90-harden.conf from O(harden_sysctl) and apply it, and block
+            O(harden_kernel_blocked_modules) in /etc/modprobe.d/harden.conf. Removes apport on Ubuntu, which would
+            reset fs.suid_dumpable at boot.
+      harden_sysctl:
         type: dict
-        default: {}
-        description:
-          - Sysctls merged over the role's own by key; a key the role doesn't set is added. Keys may be globs
-            (net.ipv4.conf.*.rp_filter), as the role's own per-interface keys are.
-          - With O(harden_enable_ipv6_disable) the net.ipv6 keys don't exist, so don't set any.
+        default:
+          kernel.kptr_restrict: 2
+          kernel.dmesg_restrict: 1
+          kernel.yama.ptrace_scope: 1
+          kernel.unprivileged_bpf_disabled: 1
+          net.core.bpf_jit_harden: 2
+          kernel.kexec_load_disabled: 1
+          kernel.sysrq: 0
+          kernel.randomize_va_space: 2
+          fs.protected_hardlinks: 1
+          fs.protected_symlinks: 1
+          fs.protected_fifos: 1
+          fs.protected_regular: 2
+          fs.suid_dumpable: 0
+          net.ipv4.tcp_syncookies: 1
+          net.ipv4.conf.*.rp_filter: 2
+          net.ipv4.conf.*.accept_redirects: 0
+          net.ipv4.conf.*.secure_redirects: 0
+          net.ipv4.conf.*.send_redirects: 0
+          net.ipv4.conf.*.accept_source_route: 0
+          net.ipv4.icmp_echo_ignore_broadcasts: 1
+          net.ipv4.icmp_ignore_bogus_error_responses: 1
+          net.ipv6.conf.*.accept_redirects: 0
+          net.ipv6.conf.*.accept_source_route: 0
+        description: &harden_sysctl_description
+          - Sysctls for the drop-in. Keys may be globs (net.ipv4.conf.*.rp_filter sets every interface); a glob that
+            matches nothing, as the net.ipv6 ones while IPv6 is off, is skipped, a plain key that doesn't exist fails.
+          - Every variable named C(harden_sysctl__<name>) (a dict, e.g. C(harden_sysctl__debug) setting
+            C(kernel.yama.ptrace_scope) to 0) is merged in too, so roles and inventory groups can add or change keys
+            without restating this dict. They are merged with the community.general.merge_variables lookup in name
+            order (harden_sysctl first, then the harden_sysctl__* variables sorted by name); a later value wins.
+          - Unprivileged user namespaces, IP forwarding and IPv6 router advertisements are left alone.
       harden_kernel_blocked_modules:
         type: list
         elements: str
@@ -60,12 +79,8 @@ argument_specs:
         description:
           - Write /etc/ssh/sshd_config.d/00-harden.conf, put the Include of that directory first in sshd_config and
             reload sshd.
-          - sshd then uses only the Ed25519 host key and accepts only Ed25519 user keys and certificates (security
-            keys included), and drops weak key exchanges and MACs.
-          - Before any change the run logs in again on a new connection offering only that (no password unless
-            O(harden_ssh_password_login)), and fails when that login fails or when Ansible logs in as root and
-            O(harden_ssh_permit_root_login) would refuse it.
-          - Also LoginGraceTime 30 and no agent or X11 forwarding. sftp stays as sshd_config has it.
+          - Drops weak key exchanges and MACs from OpenSSH's defaults, sets LoginGraceTime 30 and turns off agent and
+            X11 forwarding. Host keys and accepted key types stay as sshd_config has them, and so does sftp.
       harden_ssh_permit_root_login:
         type: str
         default: prohibit-password
@@ -111,22 +126,18 @@ argument_specs:
         type: str
         default: Managed by Ansible (afmigoo.provision.harden)
         description: Comment of the extra port rules that don't set their own.
-      harden_enable_updates:
+      harden_enable_auto_updates:
         type: bool
         default: true
         description:
           - Install unattended-upgrades and have the apt timers refresh the package lists and upgrade daily, with the
             origins of /etc/apt/apt.conf.d/50unattended-upgrades. Nothing reboots for a kernel update.
-      harden_reboot:
-        type: bool
-        default: true
-        description: Reboot when the GRUB config changed.
   verification:
     short_description: Verify the hardening
     description:
       - Checks the sshd config and the settings sshd takes from it (sshd -T), name resolution and the systemd-resolved
-        DNS drop-in, that ufw is active and has a rule for every extra port and protocol, that IPv6 is off, that the
-        sysctl, modprobe and apt drop-ins hold the role's lines, and the apt upgrade timer.
+        DNS drop-in, that ufw is active and has a rule for every extra port and protocol, that the sysctl, modprobe
+        and apt drop-ins hold the role's lines, and the apt upgrade timer.
     author: afmigoo
     options:
       harden_enable_dns:
@@ -138,18 +149,13 @@ argument_specs:
         elements: str
         default: [1.1.1.1, 8.8.8.8]
         description: DNS servers the drop-in must list.
-      harden_enable_ipv6_disable:
-        type: bool
-        default: true
-        description: Expect IPv6 to be disabled.
       harden_enable_kernel:
         type: bool
         default: true
         description: Expect the sysctl and modprobe drop-ins.
-      harden_sysctl_overrides:
+      harden_sysctl:
         type: dict
-        default: {}
-        description: Sysctls the drop-in must hold, over the role's own.
+        description: *harden_sysctl_description
       harden_kernel_blocked_modules:
         type: list
         elements: str
@@ -194,7 +200,7 @@ argument_specs:
           comment:
             type: str
             description: Comment on the ufw rule; not checked.
-      harden_enable_updates:
+      harden_enable_auto_updates:
         type: bool
         default: true
-        description: Expect unattended upgrades to be on.
+        description: Expect automatic updates to be on.

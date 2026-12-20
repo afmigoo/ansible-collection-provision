@@ -10,12 +10,17 @@
   when: not (ansible_check_mode and __harden_ufw_install is changed)
   block:
     # With IPv6 off in the kernel, IPV6=yes makes `ufw allow` write IPv6 rules that `ufw enable` drops again,
-    # so every run reports a change
+    # so every run reports a change. IPv6 turned off by a pending reboot (afmigoo.provision.base) counts from the next run
+    - name: Look for IPv6 in the kernel
+      ansible.builtin.stat:
+        path: /proc/sys/net/ipv6
+      register: __harden_ipv6
+
     - name: Match ufw IPv6 support to the kernel
       ansible.builtin.lineinfile:
         path: /etc/default/ufw
         regexp: "^IPV6="
-        line: "IPV6={{ 'no' if harden_enable_ipv6_disable | bool else 'yes' }}"
+        line: "IPV6={{ 'yes' if __harden_ipv6.stat.exists else 'no' }}"
       notify: Reload ufw
 
     # ufw applies its own sysctl file whenever it starts, after the boot's sysctl drop-ins (it sets log_martians and

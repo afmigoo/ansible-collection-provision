@@ -18,6 +18,16 @@
         line: "IPV6={{ 'no' if harden_enable_ipv6_disable | bool else 'yes' }}"
       notify: Reload ufw
 
+    # ufw applies its own sysctl file whenever it starts, after the boot's sysctl drop-ins (it sets log_martians and
+    # rp_filter differently); with the role's drop-in it applies that one instead
+    - name: Have ufw apply the role's sysctls
+      ansible.builtin.lineinfile:
+        path: /etc/default/ufw
+        regexp: "^IPT_SYSCTL="
+        line: IPT_SYSCTL=/etc/sysctl.d/90-harden.conf
+      when: harden_enable_kernel | bool
+      notify: Reload ufw
+
     - name: Allow ssh
       community.general.ufw:
         rule: allow

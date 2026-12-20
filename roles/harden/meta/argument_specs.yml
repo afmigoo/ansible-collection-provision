@@ -125,8 +125,8 @@ argument_specs:
     short_description: Verify the hardening
     description:
       - Checks the sshd config and the settings sshd takes from it (sshd -T), name resolution and the systemd-resolved
-        DNS drop-in, that ufw is active and has a rule for every extra port and protocol, that IPv6 is off, the
-        sysctl and modprobe drop-ins, and the unattended-upgrades switch and the apt upgrade timer.
+        DNS drop-in, that ufw is active and has a rule for every extra port and protocol, that IPv6 is off, that the
+        sysctl, modprobe and apt drop-ins hold the role's lines, and the apt upgrade timer.
     author: afmigoo
     options:
       harden_enable_dns:
@@ -146,6 +146,15 @@ argument_specs:
         type: bool
         default: true
         description: Expect the sysctl and modprobe drop-ins.
+      harden_sysctl_overrides:
+        type: dict
+        default: {}
+        description: Sysctls the drop-in must hold, over the role's own.
+      harden_kernel_blocked_modules:
+        type: list
+        elements: str
+        default: [dccp, sctp, rds, tipc]
+        description: Modules the modprobe drop-in must block.
       harden_enable_ssh:
         type: bool
         default: true
@@ -154,7 +163,7 @@ argument_specs:
         type: str
         default: prohibit-password
         choices: ["yes", "no", "prohibit-password", "forced-commands-only"]
-        description: Expected PermitRootLogin.
+        description: Expected PermitRootLogin; an unquoted yes or no (a YAML bool) works too.
       harden_ssh_password_login:
         type: bool
         default: false

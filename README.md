@@ -111,17 +111,19 @@ The role is a small baseline of its own, not a CIS benchmark:
   (`harden_ssh_permit_root_login: prohibit-password`), no TCP, agent or X11 forwarding
   (`harden_ssh_allow_tcp_forwarding`), and only Ed25519: sshd offers its Ed25519 host key alone and accepts only
   Ed25519 user keys and certificates (security keys too). Weak key exchanges and MACs are removed from OpenSSH's
-  defaults; sftp is left as `sshd_config` has it (on in the stock one). Before any change the run logs in again,
-  offering only an Ed25519 key, and stops if that fails, since the next login would be refused. Clients still
+  defaults; sftp is left as `sshd_config` has it (on in the stock one). Before any change the run logs in again on
+  a new connection, offering only an Ed25519 key (and a password only where sshd will still take one), and stops
+  if that fails, since the next login would be refused. Clients still
   offering RSA or ECDSA keys first use up sshd's `MaxAuthTries` (6) on them, so prefer the Ed25519 key in
   `~/.ssh/config` (`IdentityFile`, `IdentitiesOnly yes`).
 - **Kernel**: `/etc/sysctl.d/90-harden.conf` (kernel pointers, dmesg, ptrace, unprivileged BPF, kexec, SysRq,
-  protected links and files, no setuid core dumps, SYN cookies, no redirects or source routes on any interface;
+  protected links and files, no setuid core dumps, SYN cookies, and on every interface loose reverse path filtering
+  (strict breaks VPN exit nodes and other asymmetric routes) and no redirects or source routes;
   `harden_sysctl_overrides` changes or adds keys, globs too) and `/etc/modprobe.d/harden.conf`, which keeps any
-  user's `socket()` call from loading `dccp`, `sctp`, `rds` and `tipc` (`harden_kernel_blocked_modules`).
-  Unprivileged user namespaces (rootless podman), IP forwarding (container and libvirt networks), IPv6 router
-  advertisements and reverse path filtering (systemd's loose mode; strict breaks VPN exit nodes and other asymmetric
-  routes) are left alone. Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
+  user's `socket()` call from loading `dccp`, `sctp`, `rds` and `tipc` (`harden_kernel_blocked_modules`). ufw
+  applies the same file when it starts instead of its own `/etc/ufw/sysctl.conf`. Unprivileged user namespaces
+  (rootless podman), IP forwarding (container and libvirt networks) and IPv6 router advertisements are left alone.
+  Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
 - **Updates**: unattended-upgrades with the apt timers on, using the distro's origins
   (`/etc/apt/apt.conf.d/50unattended-upgrades`). Nothing reboots for a new kernel.
 

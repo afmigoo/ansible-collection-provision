@@ -26,47 +26,63 @@
     label: "{{ __harden_rule.port }}"
   when: harden_enable_ufw | bool
 
-# After this role sshd offers only its Ed25519 host key and accepts only Ed25519 keys (and passwords only with
-# harden_ssh_password_login). A new login made the way Ansible makes them, but offering only that, shows whether the
-# next connection still works; ControlPath=none keeps it off the shared connection (unless ssh_common_args sets a
-# ControlPath of its own, which comes first)
+# After this role sshd offers only its Ed25519 host key, accepts only Ed25519 keys, and passwords only with
+# harden_ssh_password_login (for root only with PermitRootLogin yes). A new login made the way Ansible makes them, but
+# offering only that, shows whether the next connection still works. Its options go first in ssh_args, so they win
+# over the common and extra args (ssh keeps the first value it gets); -e ansible_ssh_args would replace them
 - name: Check that Ansible can log in afterwards
-  when:
-    - harden_enable_ssh | bool
-    - ansible_connection | default('ssh') in ['ssh', 'smart']
+  when: harden_enable_ssh | bool
   vars:
-    # The user Ansible logs in as: whoever ran sudo or doas, else the connection's user, else (su, a root login) root
+    __harden_connection: "{{ (ansible_connection | default('ssh')).split('.') | last }}"
+    # The user Ansible logs in as: whoever ran sudo or doas, else the connection's user, else root (su, a root login)
     __harden_login_user: >-
       {{ ansible_facts['env']['SUDO_USER'] | default(ansible_facts['env']['DOAS_USER'] | default(ansible_user
-         | default(ansible_facts['user_id']))) }}
+         | default(lookup('ansible.builtin.config', 'remote_user', plugin_type='connection', plugin_name='ssh')
+                   or ansible_facts['user_id']))) }}
+    __harden_password_ok: >-
+      {{ harden_ssh_password_login | bool and (__harden_login_user != 'root' or _harden_ssh_permit_root_login == 'yes') }}
   block:
-    # A task var can't refer to the variable it sets, so the login below adds its options to this copy
-    - name: Keep the ssh extra args the inventory sets
-      ansible.builtin.set_fact:
-        _harden_ssh_extra_args: "{{ ansible_ssh_extra_args | default('') }}"
+    - name: Check the connection type
+      ansible.builtin.assert:
+        that: __harden_connection in ['ssh', 'smart', 'local']
+        fail_msg: >-
+          The check that Ansible can still log in after the ssh hardening needs the ssh connection, got
+          {{ ansible_connection }}. Connect with ssh, or set harden_enable_ssh: false.
+        quiet: true
 
     - name: Log in again offering only what sshd will accept
-      ansible.builtin.command: "true"
-      vars:
-        ansible_ssh_extra_args: >-
-          {{ _harden_ssh_extra_args }} -o ControlPath=none
-          -o HostKeyAlgorithms={{ _harden_ssh_ed25519_algorithms }}
-          -o PubkeyAcceptedAlgorithms={{ _harden_ssh_ed25519_algorithms }}
-          {{ '' if harden_ssh_password_login | bool else '-o PasswordAuthentication=no -o KbdInteractiveAuthentication=no' }}
-      register: __harden_relogin
-      changed_when: false
-      check_mode: false
-      ignore_unreachable: true
+      when: __harden_connection != 'local'
+      block:
+        # A task var can't refer to the variable it sets, so the login below puts its options before this copy
+        - name: Keep the ssh args of the inventory or ansible.cfg
+          ansible.builtin.set_fact:
+            _harden_ssh_args: >-
+              {{ ansible_ssh_args
+                 | default(lookup('ansible.builtin.config', 'ssh_args', plugin_type='connection', plugin_name='ssh')) }}
 
-    - name: Check that the next login works
-      ansible.builtin.assert:
-        that:
-          - __harden_relogin is not unreachable
-          - __harden_login_user != 'root' or _harden_ssh_permit_root_login in ['yes', 'prohibit-password']
-        fail_msg: >-
-          {{ 'Ansible would be locked out: it logs in as root, which PermitRootLogin ' ~ _harden_ssh_permit_root_login
-             ~ ' refuses.' if __harden_relogin is not unreachable else
-             'Ansible would be locked out: a login offering only Ed25519 keys'
-             ~ ('' if harden_ssh_password_login | bool else ' and no password') ~ ' failed ('
-             ~ (__harden_relogin.msg | default('') | trim) ~ '). Log in with an Ed25519 key (ssh-keygen -t ed25519, '
-             ~ 'add it to authorized_keys), or set harden_enable_ssh: false.' }}
+        # Patterns and PubkeyAcceptedKeyTypes (not ...Algorithms) work with ssh clients older than OpenSSH 8.5 too
+        - name: Log in again on a new connection
+          ansible.builtin.command: "true"
+          vars:
+            ansible_ssh_args: >-
+              -o ControlPath=none -o HostKeyAlgorithms=ssh-ed25519*,sk-ssh-ed25519*
+              -o PubkeyAcceptedKeyTypes=ssh-ed25519*,sk-ssh-ed25519*
+              {{ '' if __harden_password_ok | bool else '-o PasswordAuthentication=no -o KbdInteractiveAuthentication=no' }}
+              {{ _harden_ssh_args }}
+          register: __harden_relogin
+          changed_when: false
+          check_mode: false
+          ignore_unreachable: true
+
+        - name: Check that the next login works
+          ansible.builtin.assert:
+            that:
+              - __harden_relogin is not unreachable
+              - __harden_login_user != 'root' or _harden_ssh_permit_root_login in ['yes', 'prohibit-password']
+            fail_msg: >-
+              {{ 'Ansible would be locked out: it logs in as root, which PermitRootLogin '
+                 ~ _harden_ssh_permit_root_login ~ ' refuses.' if __harden_relogin is not unreachable else
+                 'Ansible would be locked out: a login offering only Ed25519 keys'
+                 ~ ('' if __harden_password_ok | bool else ' and no password') ~ ' failed ('
+                 ~ (__harden_relogin.msg | default('') | trim) ~ '). Log in with an Ed25519 key (ssh-keygen -t ed25519,'
+                 ~ ' add it to authorized_keys), or set harden_enable_ssh: false.' }}

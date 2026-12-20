@@ -52,19 +52,25 @@
       register: __harden_ufw_boot
       failed_when: false
 
-    - name: Check the kernel drop-ins
-      ansible.builtin.stat:
-        path: "{{ __harden_dropin }}"
-      register: __harden_kernel_dropins
-      loop: "{{ ['/etc/sysctl.d/90-harden.conf', '/etc/modprobe.d/harden.conf'] if harden_enable_kernel | bool else [] }}"
+    # Each drop-in must hold the lines the role writes into it
+    - name: Read the kernel and apt drop-ins
+      ansible.builtin.slurp:
+        src: "{{ __harden_dropin.path }}"
+      register: __harden_dropins
+      failed_when: false
+      loop: >-
+        {{ ([{'path': '/etc/sysctl.d/90-harden.conf',
+              'lines': _harden_sysctl.items() | map('join', ' = ') | list},
+             {'path': '/etc/modprobe.d/harden.conf',
+              'lines': harden_kernel_blocked_modules | map('regex_replace', '^', 'install ')
+                       | map('regex_replace', '$', ' /bin/false') | list}]
+            if harden_enable_kernel | bool else [])
+           + ([{'path': '/etc/apt/apt.conf.d/20auto-upgrades',
+                'lines': ['APT::Periodic::Update-Package-Lists "1";', 'APT::Periodic::Unattended-Upgrade "1";']}]
+              if harden_enable_updates | bool else []) }}
       loop_control:
         loop_var: __harden_dropin
-
-    - name: Check the unattended-upgrades switch
-      ansible.builtin.stat:
-        path: /etc/apt/apt.conf.d/20auto-upgrades
-      register: __harden_uu
-      when: harden_enable_updates | bool
+        label: "{{ __harden_dropin.path }}"
 
     - name: Check the apt upgrade timer
       ansible.builtin.systemd_service:
@@ -89,8 +95,6 @@
           - "not (harden_enable_ufw | bool) or 'Status: active' in __harden_ufw.stdout"
           - not (harden_enable_ufw | bool) or __harden_ufw_boot.status.UnitFileState | default('') == 'enabled'
           - not (harden_enable_ipv6_disable | bool) or __harden_ipv6.stdout | trim | length == 0
-          - __harden_kernel_dropins.results | rejectattr('stat.exists') | list | length == 0
-          - __harden_uu is skipped or __harden_uu.stat.exists
           - __harden_uu_timer is skipped or __harden_uu_timer.status.ActiveState | default('') == 'active'
         fail_msg: >-
           sshd -t rc={{ __harden_sshd.rc }}; DNS lookup rc={{ __harden_resolve.rc | default('n/a') }}; DNS drop-in
@@ -98,15 +102,26 @@
           ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }},
           at boot: {{ __harden_ufw_boot.status.UnitFileState | default('n/a') }};
           IPv6 addresses present: {{ __harden_ipv6.stdout | trim | length > 0 }};
-          missing kernel drop-ins: {{ __harden_kernel_dropins.results | rejectattr('stat.exists')
-                                      | map(attribute='__harden_dropin') | list }};
-          20auto-upgrades present: {{ __harden_uu.stat.exists | default('n/a') }},
           apt-daily-upgrade.timer: {{ __harden_uu_timer.status.ActiveState | default('n/a') }}
       vars:
         __harden_dns_line: "DNS={{ harden_dns_servers | join(' ') }}"
         __harden_dns_ok: >-
           {{ __harden_dns is skipped
              or __harden_dns_line in (__harden_dns.content | default('') | b64decode).splitlines() }}
+
+    - name: Assert the drop-ins
+      ansible.builtin.assert:
+        that: __harden_missing | length == 0
+        fail_msg: "{{ __harden_result.__harden_dropin.path }} is missing or lacks {{ __harden_missing }}"
+        quiet: true
+      vars:
+        __harden_missing: >-
+          {{ __harden_result.__harden_dropin.lines
+             | difference((__harden_result.content | default('') | b64decode).splitlines()) }}
+      loop: "{{ __harden_dropins.results }}"
+      loop_control:
+        loop_var: __harden_result
+        label: "{{ __harden_result.__harden_dropin.path }}"
 
     # sshd -T writes keywords in lower case, and OpenSSH up to 10.0 (Debian 13) writes prohibit-password as its older
     # name without-password

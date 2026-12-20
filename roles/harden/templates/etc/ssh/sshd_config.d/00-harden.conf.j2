@@ -11,11 +11,10 @@ AllowTcpForwarding {{ 'yes' if harden_ssh_allow_tcp_forwarding | bool else 'no' 
 AllowAgentForwarding no
 X11Forwarding no
 
-# Ed25519 only, for the host key and for user keys and certificates
+# Ed25519 only, for the host key and for user keys and certificates (a certificate's CA may sign with any algorithm)
 HostKey /etc/ssh/ssh_host_ed25519_key
 HostKeyAlgorithms {{ _harden_ssh_ed25519_algorithms }}
 PubkeyAcceptedAlgorithms {{ _harden_ssh_ed25519_algorithms }}
-CASignatureAlgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com
 
 # "-" removes these from OpenSSH's defaults, which differ between versions; a name the version doesn't know is ignored,
 # while a full list with one would stop sshd from starting

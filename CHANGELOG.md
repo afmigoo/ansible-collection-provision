@@ -11,21 +11,22 @@
     X11 forwarding; sftp is left as `sshd_config` has it. `harden_ssh_permit_root_login` defaults to
     `prohibit-password` (was `yes`) and no longer takes `without-password`; `harden_ssh_allow_tcp_forwarding`
     (default `false`) is new and `harden_ssh_sftp_enabled` is gone. Before any change the run logs in again on a new
-    connection offering only Ed25519 keys (and no password unless `harden_ssh_password_login`), and stops when that
+    connection offering only Ed25519 keys (and no password unless sshd will still take one), and stops when that
     fails or when Ansible logs in as root and `harden_ssh_permit_root_login` would refuse it.
   - Kernel (`harden_enable_kernel` and tag `harden_kernel`, replacing `harden_enable_os` and `harden_os`):
     `/etc/sysctl.d/90-harden.conf`, tuned with `harden_sysctl_overrides` (replaces `harden_os_sysctl_overwrite`;
-    keys may be globs), sets the redirect and source-route keys on every interface (`net.ipv4.conf.*.…`).
+    keys may be globs), sets loose reverse path filtering and the redirect and source-route keys on every interface
+    (`net.ipv4.conf.*.…`); ufw applies it instead of `/etc/ufw/sysctl.conf` (`IPT_SYSCTL`).
     `/etc/modprobe.d/harden.conf` blocks `harden_kernel_blocked_modules` (`dccp`, `sctp`, `rds`, `tipc`).
-    Unprivileged user namespaces, IP forwarding, IPv6 router advertisements and reverse path filtering (systemd's
-    loose mode) stay as the distro sets them, so `harden_os_allow_userns` is gone and the `*_from_scratch` playbooks
-    no longer set it. Apport is still removed on Ubuntu.
+    Unprivileged user namespaces, IP forwarding and IPv6 router advertisements stay as the distro sets them, so
+    `harden_os_allow_userns` is gone and the `*_from_scratch` playbooks no longer set it. Apport is still removed on
+    Ubuntu.
   - Updates (`harden_enable_updates`, tag `harden_updates`, new): unattended-upgrades with the apt timers on.
   - Gone with devsec: PAM and password ageing, `login.defs`, auditd, SUID/SGID stripping, filesystem module
     blacklists, `/proc` hidepid, `MaxAuthTries 2`, and the workarounds for devsec (`ssh.socket`, `/var/log` mode,
     `/run/faillock`).
   - Verification checks the settings sshd takes (`sshd -T`: login options, host key, no removed key exchange or
-    MAC), the sysctl and modprobe drop-ins and the unattended-upgrades switch and timer.
+    MAC), that the sysctl, modprobe and apt drop-ins hold the role's lines, and the apt upgrade timer.
 - Molecule: `harden` is tested by `harden-defaults` (required vars only), `harden-full` (every part on, options set)
   and `harden-ipv6` (IPv6 left on), each with a dry run before converge. Their verify also reads the running
   sysctls, modprobe, apt and the running sshd's host keys and login methods.

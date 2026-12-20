@@ -9,3 +9,6 @@
         name: afmigoo.provision.harden
         tasks_from: verification
         vars_from: test-full
+
+    - name: Check what only a test can
+      ansible.builtin.import_tasks: ../harden-defaults/tasks/verify_checks.yml

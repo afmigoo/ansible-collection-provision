@@ -37,14 +37,15 @@ argument_specs:
           - Write /etc/sysctl.d/90-harden.conf and apply it, and block O(harden_kernel_blocked_modules) in
             /etc/modprobe.d/harden.conf. Removes apport on Ubuntu, which would reset fs.suid_dumpable at boot.
           - Restricts kernel pointers, dmesg, ptrace (descendants only), unprivileged BPF, kexec and SysRq, protects
-            links and files in sticky directories, turns off core dumps of setuid programs, and drops spoofed
-            sources, redirects and source routes. Unprivileged user namespaces, IP forwarding and IPv6 router
-            advertisements are left alone.
+            links and files in sticky directories, turns off core dumps of setuid programs, turns on SYN cookies,
+            and ignores redirects and source routes on every interface. Unprivileged user namespaces, IP forwarding,
+            reverse path filtering (systemd's loose mode) and IPv6 router advertisements are left alone.
       harden_sysctl_overrides:
         type: dict
         default: {}
         description:
-          - Sysctls merged over the role's own; a key the role doesn't set is added.
+          - Sysctls merged over the role's own by key; a key the role doesn't set is added. Keys may be globs
+            (net.ipv4.conf.*.rp_filter), as the role's own per-interface keys are.
           - With O(harden_enable_ipv6_disable) the net.ipv6 keys don't exist, so don't set any.
       harden_kernel_blocked_modules:
         type: list
@@ -60,14 +61,16 @@ argument_specs:
           - Write /etc/ssh/sshd_config.d/00-harden.conf, put the Include of that directory first in sshd_config and
             reload sshd.
           - sshd then uses only the Ed25519 host key and accepts only Ed25519 user keys and certificates (security
-            keys included), and drops weak key exchanges and MACs. The run fails before any change when the user
-            Ansible logged in as has no Ed25519 key in ~/.ssh/authorized_keys.
-          - Also MaxAuthTries 3, LoginGraceTime 30 and no agent or X11 forwarding. sftp stays as sshd_config has it.
+            keys included), and drops weak key exchanges and MACs.
+          - Before any change the run logs in again on a new connection offering only that (no password unless
+            O(harden_ssh_password_login)), and fails when that login fails or when Ansible logs in as root and
+            O(harden_ssh_permit_root_login) would refuse it.
+          - Also LoginGraceTime 30 and no agent or X11 forwarding. sftp stays as sshd_config has it.
       harden_ssh_permit_root_login:
         type: str
         default: prohibit-password
         choices: ["yes", "no", "prohibit-password", "forced-commands-only"]
-        description: sshd PermitRootLogin.
+        description: sshd PermitRootLogin; an unquoted yes or no (a YAML bool) works too.
       harden_ssh_password_login:
         type: bool
         default: false
@@ -121,9 +124,9 @@ argument_specs:
   verification:
     short_description: Verify the hardening
     description:
-      - Checks the sshd config and the settings sshd reads (sshd -T), name resolution and the systemd-resolved DNS
-        drop-in, that ufw is active and has a rule for every extra port and protocol, that IPv6 is off, the running
-        sysctls, that modprobe won't load the blocked modules, and that apt runs unattended upgrades.
+      - Checks the sshd config and the settings sshd takes from it (sshd -T), name resolution and the systemd-resolved
+        DNS drop-in, that ufw is active and has a rule for every extra port and protocol, that IPv6 is off, the
+        sysctl and modprobe drop-ins, and the unattended-upgrades switch and the apt upgrade timer.
     author: afmigoo
     options:
       harden_enable_dns:
@@ -142,16 +145,7 @@ argument_specs:
       harden_enable_kernel:
         type: bool
         default: true
-        description: Expect the sysctls and the blocked modules.
-      harden_sysctl_overrides:
-        type: dict
-        default: {}
-        description: Sysctls the running kernel must have, over the role's own.
-      harden_kernel_blocked_modules:
-        type: list
-        elements: str
-        default: [dccp, sctp, rds, tipc]
-        description: Modules modprobe must refuse.
+        description: Expect the sysctl and modprobe drop-ins.
       harden_enable_ssh:
         type: bool
         default: true

@@ -1,12 +1,12 @@
 # {{ harden_managed_header }}
 # sshd keeps the first value it reads for a keyword, and the stock sshd_config includes this directory first, so
 # this file wins over sshd_config and the later drop-ins (e.g. cloud-init's)
-PermitRootLogin {{ harden_ssh_permit_root_login }}
+PermitRootLogin {{ _harden_ssh_permit_root_login }}
 PasswordAuthentication {{ 'yes' if harden_ssh_password_login | bool else 'no' }}
 KbdInteractiveAuthentication {{ 'yes' if harden_ssh_password_login | bool else 'no' }}
 PermitEmptyPasswords no
-MaxAuthTries 3
 LoginGraceTime 30
+# MaxAuthTries stays at its default: every refused RSA or ECDSA key an agent offers counts against it
 AllowTcpForwarding {{ 'yes' if harden_ssh_allow_tcp_forwarding | bool else 'no' }}
 AllowAgentForwarding no
 X11Forwarding no
@@ -18,7 +18,6 @@ PubkeyAcceptedAlgorithms {{ _harden_ssh_ed25519_algorithms }}
 CASignatureAlgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com
 
 # "-" removes these from OpenSSH's defaults, which differ between versions; a name the version doesn't know is ignored,
-# while a full list with one would stop sshd from starting. Gone: NIST curves, 2048-bit and group-exchange DH
-# (whose moduli file can hold small primes), SHA-1, 64-bit tags and MACs computed before encryption
-KexAlgorithms -ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group14-sha1,diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group1-sha1
-MACs -umac-64-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1
+# while a full list with one would stop sshd from starting
+KexAlgorithms -{{ _harden_ssh_kex_removed | join(',') }}
+MACs -{{ _harden_ssh_macs_removed | join(',') }}

@@ -18,7 +18,8 @@ harden_dns_servers:
 # Reboot when the kernel command line changed (needed for IPv6 to go away)
 harden_reboot: true
 
-# Sysctls merged over the role's own (_harden_sysctl_defaults), e.g. {kernel.yama.ptrace_scope: 2}
+# Sysctls merged over the role's own (_harden_sysctl_defaults) by key, e.g. {kernel.yama.ptrace_scope: 2}; keys may be
+# globs like net.ipv4.conf.*.rp_filter
 harden_sysctl_overrides: {}
 # Kernel modules that can't be loaded, not even by an unprivileged socket() call autoloading them
 harden_kernel_blocked_modules:
@@ -41,9 +42,32 @@ harden_ufw_allowed_ports: []
 # Comment of the extra port rules that don't set their own
 harden_ufw_comment: Managed by Ansible (afmigoo.provision.harden)
 
-# Private, not meant to be overridden: the only host key and user key types sshd accepts, certificates included
+# Private, not meant to be overridden: PermitRootLogin as sshd spells it, also for an unquoted yes/no (a YAML bool)
+_harden_ssh_permit_root_login: >-
+  {{ (('yes' if harden_ssh_permit_root_login else 'no') if harden_ssh_permit_root_login is boolean
+      else harden_ssh_permit_root_login) }}
+# Private: the only host key and user key types sshd accepts, certificates included
 _harden_ssh_ed25519_algorithms: >-
   ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com
+# Private: removed from OpenSSH's default key exchanges and MACs. NIST curves, 2048-bit and group-exchange DH (whose
+# moduli file can hold small primes), SHA-1, 64-bit tags and MACs computed before encryption
+_harden_ssh_kex_removed:
+  - ecdh-sha2-nistp256
+  - ecdh-sha2-nistp384
+  - ecdh-sha2-nistp521
+  - diffie-hellman-group14-sha256
+  - diffie-hellman-group14-sha1
+  - diffie-hellman-group-exchange-sha256
+  - diffie-hellman-group-exchange-sha1
+  - diffie-hellman-group1-sha1
+_harden_ssh_macs_removed:
+  - umac-64-etm@openssh.com
+  - hmac-sha1-etm@openssh.com
+  - umac-64@openssh.com
+  - umac-128@openssh.com
+  - hmac-sha2-256
+  - hmac-sha2-512
+  - hmac-sha1
 
 # Private: the sysctls the role sets. Unprivileged user namespaces, IP forwarding and IPv6 router advertisements are
 # left alone: rootless podman, container and libvirt networks and SLAAC need them
@@ -66,27 +90,21 @@ _harden_sysctl_defaults:
   fs.protected_regular: 2
   # No core dumps of setuid programs
   fs.suid_dumpable: 0
-  # Drop spoofed source addresses, ignore redirects and source routes. No log_martians: ufw sets it to 0 from
-  # /etc/ufw/sysctl.conf whenever it starts, after this drop-in
-  net.ipv4.conf.all.rp_filter: 1
-  net.ipv4.conf.default.rp_filter: 1
+  # Ignore redirects and source routes. The kernel ORs all with each interface's own value (IPv6 reads only the
+  # interface's), so "*" sets every interface; systemd also applies it to interfaces added later.
+  # No rp_filter: systemd's 50-default.conf sets loose (2) on every interface, which wins over all, and strict (1)
+  # breaks asymmetric routes such as VPN exit nodes. No log_martians: ufw sets it to 0 whenever it starts
   net.ipv4.tcp_syncookies: 1
-  net.ipv4.conf.all.accept_redirects: 0
-  net.ipv4.conf.default.accept_redirects: 0
-  net.ipv4.conf.all.secure_redirects: 0
-  net.ipv4.conf.default.secure_redirects: 0
-  net.ipv4.conf.all.send_redirects: 0
-  net.ipv4.conf.default.send_redirects: 0
-  net.ipv4.conf.all.accept_source_route: 0
-  net.ipv4.conf.default.accept_source_route: 0
+  net.ipv4.conf.*.accept_redirects: 0
+  net.ipv4.conf.*.secure_redirects: 0
+  net.ipv4.conf.*.send_redirects: 0
+  net.ipv4.conf.*.accept_source_route: 0
   net.ipv4.icmp_echo_ignore_broadcasts: 1
   net.ipv4.icmp_ignore_bogus_error_responses: 1
 # Private: the IPv6 ones, only set while IPv6 stays on (with it off in the kernel these keys don't exist)
 _harden_sysctl_ipv6_defaults:
-  net.ipv6.conf.all.accept_redirects: 0
-  net.ipv6.conf.default.accept_redirects: 0
-  net.ipv6.conf.all.accept_source_route: 0
-  net.ipv6.conf.default.accept_source_route: 0
+  net.ipv6.conf.*.accept_redirects: 0
+  net.ipv6.conf.*.accept_source_route: 0
 # Private: what the sysctl drop-in sets and verification reads back
 _harden_sysctl: >-
   {{ _harden_sysctl_defaults

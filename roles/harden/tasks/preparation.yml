@@ -26,30 +26,47 @@
     label: "{{ __harden_rule.port }}"
   when: harden_enable_ufw | bool
 
-# sshd accepts only Ed25519 user keys after this role. The user Ansible logged in as (SUDO_USER under sudo) must have
-# one, or the next connection is refused
-- name: Check the login user's keys
-  when: harden_enable_ssh | bool
+# After this role sshd offers only its Ed25519 host key and accepts only Ed25519 keys (and passwords only with
+# harden_ssh_password_login). A new login made the way Ansible makes them, but offering only that, shows whether the
+# next connection still works; ControlPath=none keeps it off the shared connection (unless ssh_common_args sets a
+# ControlPath of its own, which comes first)
+- name: Check that Ansible can log in afterwards
+  when:
+    - harden_enable_ssh | bool
+    - ansible_connection | default('ssh') in ['ssh', 'smart']
   vars:
-    __harden_login_user: "{{ ansible_facts['env']['SUDO_USER'] | default(ansible_facts['user_id']) }}"
+    # The user Ansible logs in as: whoever ran sudo or doas, else the connection's user, else (su, a root login) root
+    __harden_login_user: >-
+      {{ ansible_facts['env']['SUDO_USER'] | default(ansible_facts['env']['DOAS_USER'] | default(ansible_user
+         | default(ansible_facts['user_id']))) }}
   block:
-    - name: Look up the login user
-      ansible.builtin.getent:
-        database: passwd
-        key: "{{ __harden_login_user }}"
+    # A task var can't refer to the variable it sets, so the login below adds its options to this copy
+    - name: Keep the ssh extra args the inventory sets
+      ansible.builtin.set_fact:
+        _harden_ssh_extra_args: "{{ ansible_ssh_extra_args | default('') }}"
 
-    - name: Read the login user's authorized keys
-      ansible.builtin.slurp:
-        src: "{{ ansible_facts['getent_passwd'][__harden_login_user][4] }}/.ssh/authorized_keys"
-      register: __harden_authorized_keys
-      failed_when: false
+    - name: Log in again offering only what sshd will accept
+      ansible.builtin.command: "true"
+      vars:
+        ansible_ssh_extra_args: >-
+          {{ _harden_ssh_extra_args }} -o ControlPath=none
+          -o HostKeyAlgorithms={{ _harden_ssh_ed25519_algorithms }}
+          -o PubkeyAcceptedAlgorithms={{ _harden_ssh_ed25519_algorithms }}
+          {{ '' if harden_ssh_password_login | bool else '-o PasswordAuthentication=no -o KbdInteractiveAuthentication=no' }}
+      register: __harden_relogin
+      changed_when: false
+      check_mode: false
+      ignore_unreachable: true
 
-    - name: Check that the login user has an Ed25519 key
+    - name: Check that the next login works
       ansible.builtin.assert:
-        that: >-
-          (__harden_authorized_keys.content | default('') | b64decode).splitlines()
-          | select('search', '(^|\s)(sk-)?ssh-ed25519(@openssh\.com)?(-cert-v01@openssh\.com)?\s') | list | length > 0
+        that:
+          - __harden_relogin is not unreachable
+          - __harden_login_user != 'root' or _harden_ssh_permit_root_login in ['yes', 'prohibit-password']
         fail_msg: >-
-          {{ __harden_login_user }} has no Ed25519 key in ~/.ssh/authorized_keys, and sshd accepts no other key type
-          after this role. Add one (ssh-keygen -t ed25519) and log in with it, or set harden_enable_ssh: false.
-        quiet: true
+          {{ 'Ansible would be locked out: it logs in as root, which PermitRootLogin ' ~ _harden_ssh_permit_root_login
+             ~ ' refuses.' if __harden_relogin is not unreachable else
+             'Ansible would be locked out: a login offering only Ed25519 keys'
+             ~ ('' if harden_ssh_password_login | bool else ' and no password') ~ ' failed ('
+             ~ (__harden_relogin.msg | default('') | trim) ~ '). Log in with an Ed25519 key (ssh-keygen -t ed25519, '
+             ~ 'add it to authorized_keys), or set harden_enable_ssh: false.' }}

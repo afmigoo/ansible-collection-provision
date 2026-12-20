@@ -1,0 +1,14 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Verify the harden role with its test vars
+      ansible.builtin.import_role:
+        name: afmigoo.provision.harden
+        tasks_from: verification
+        vars_from: test-ipv6
+
+    - name: Check what only a test can
+      ansible.builtin.import_tasks: ../harden-defaults/tasks/verify_checks.yml

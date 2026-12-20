@@ -1,0 +1,5 @@
+---
+# Test vars for the harden-ipv6 scenario, loaded with vars_from: test-ipv6; the role itself never loads them
+harden_enable: true
+# IPv6 stays on: the IPv6 sysctls are set and ufw writes IPv6 rules
+harden_enable_ipv6_disable: false

@@ -1,14 +1,13 @@
 ---
 # Test vars for the harden-full scenario, loaded with vars_from: test-full; the role itself never loads them
 harden_enable: true
-# IPv6 stays on, so the IPv6 sysctls and ufw's IPv6 rules are tested too (harden-defaults turns it off)
-harden_enable_ipv6_disable: false
 # Not the default, so the drop-in shows the role used it
 harden_dns_servers: [1.1.1.1, 9.9.9.9]
-# One the role sets, with another value, and one it doesn't set
+# One the role sets, with another value, one it doesn't set and a glob
 harden_sysctl_overrides:
   kernel.yama.ptrace_scope: 2
   vm.swappiness: 10
+  net.ipv4.conf.*.arp_ignore: 1
 harden_kernel_blocked_modules: [dccp, sctp, rds, tipc, jffs2]
 harden_ssh_permit_root_login: "no"
 harden_ssh_allow_tcp_forwarding: true

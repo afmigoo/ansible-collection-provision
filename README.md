@@ -106,18 +106,22 @@ Provisioning only adds ufw rules: a port removed from the list stays open until 
 
 The role is a small baseline of its own, not a CIS benchmark:
 
-- **SSH**: `/etc/ssh/sshd_config.d/00-harden.conf`, which wins over `sshd_config` and later drop-ins. Key logins
-  only (`harden_ssh_password_login`), root with a key only (`harden_ssh_permit_root_login: prohibit-password`), no
-  TCP, agent or X11 forwarding (`harden_ssh_allow_tcp_forwarding`), and only Ed25519: sshd offers its Ed25519 host
-  key alone and accepts only Ed25519 user keys and certificates (security keys too). Weak key exchanges and MACs are
-  removed from OpenSSH's defaults; sftp stays on. Before any change the run fails when the user Ansible logged in as
-  has no Ed25519 key in `~/.ssh/authorized_keys`, since the next login would be refused.
+- **SSH**: `/etc/ssh/sshd_config.d/00-harden.conf`, which wins over `sshd_config` and later drop-ins (the role keeps
+  their `Include` first in `sshd_config`). Key logins only (`harden_ssh_password_login`), root with a key only
+  (`harden_ssh_permit_root_login: prohibit-password`), no TCP, agent or X11 forwarding
+  (`harden_ssh_allow_tcp_forwarding`), and only Ed25519: sshd offers its Ed25519 host key alone and accepts only
+  Ed25519 user keys and certificates (security keys too). Weak key exchanges and MACs are removed from OpenSSH's
+  defaults; sftp is left as `sshd_config` has it (on in the stock one). Before any change the run logs in again,
+  offering only an Ed25519 key, and stops if that fails, since the next login would be refused. Clients still
+  offering RSA or ECDSA keys first use up sshd's `MaxAuthTries` (6) on them, so prefer the Ed25519 key in
+  `~/.ssh/config` (`IdentityFile`, `IdentitiesOnly yes`).
 - **Kernel**: `/etc/sysctl.d/90-harden.conf` (kernel pointers, dmesg, ptrace, unprivileged BPF, kexec, SysRq,
-  protected links and files, no setuid core dumps, no redirects or source routes, strict reverse path filtering;
-  `harden_sysctl_overrides` changes or adds keys) and `/etc/modprobe.d/harden.conf`, which keeps any user's
-  `socket()` call from loading `dccp`, `sctp`, `rds` and `tipc` (`harden_kernel_blocked_modules`). Unprivileged user
-  namespaces (rootless podman), IP forwarding (container and libvirt networks) and IPv6 router advertisements are
-  left alone. Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
+  protected links and files, no setuid core dumps, SYN cookies, no redirects or source routes on any interface;
+  `harden_sysctl_overrides` changes or adds keys, globs too) and `/etc/modprobe.d/harden.conf`, which keeps any
+  user's `socket()` call from loading `dccp`, `sctp`, `rds` and `tipc` (`harden_kernel_blocked_modules`).
+  Unprivileged user namespaces (rootless podman), IP forwarding (container and libvirt networks), IPv6 router
+  advertisements and reverse path filtering (systemd's loose mode; strict breaks VPN exit nodes and other asymmetric
+  routes) are left alone. Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
 - **Updates**: unattended-upgrades with the apt timers on, using the distro's origins
   (`/etc/apt/apt.conf.d/50unattended-upgrades`). Nothing reboots for a new kernel.
 
@@ -359,11 +363,12 @@ for secrets (gitleaks) and workflow problems (actionlint, zizmor). The Molecule 
 
 `extensions/molecule/` has one scenario per role (`base`, `podman`,
 `agent_sandbox`, `claude_sandbox`, `opencode_sandbox`, `vagrant`, `files`) or, for
-roles moved to that layout, two: `<role>-defaults` with only the required vars and
-`<role>-full` with every option set (`harden-defaults`, `harden-full`);
+roles moved to that layout, `<role>-defaults` with only the required vars,
+`<role>-full` with every part on and a `<role>-<variant>` for another mode
+(`harden-defaults`, `harden-full`, `harden-ipv6`);
 the playbooks only combine roles and are syntax-checked in CI. Each scenario runs its role alone with the role's test vars,
-`roles/<role>/vars/test.yml` (`import_role` with `vars_from: test`; `test-full.yml` in
-`<role>-full`; the role never loads them itself). A scenario's `prepare.yml` sets up what the role expects
+`roles/<role>/vars/test.yml` (`import_role` with `vars_from: test`; `test-full.yml` and
+`test-<variant>.yml` in the others; the role never loads them itself). A scenario's `prepare.yml` sets up what the role expects
 from the host, e.g. the users for `podman` or `agent_sandbox` for the agent roles.
 Each boots four VMs (`vagrant` only the two Debian ones) with vagrant-libvirt,
 Debian 12 and 13 (1 vCPU, 1 GiB) and Ubuntu 24.04 and 26.04 (1 vCPU, 2 GiB), runs
@@ -379,11 +384,13 @@ make destroy                # clean up after an interrupted run
 Scenarios run sequentially, so a test never uses more than one scenario's four
 VMs (4 vCPU, 6 GiB) at a time. Don't pass `--workers` above 1 on a small host.
 
-`harden-defaults` and `harden-full` run converge in check mode on the fresh hosts
-first (`check` before `converge`); their `prepare.yml` refreshes the apt cache.
-`harden-defaults` turns IPv6 off, so its hosts reboot, and also asks the running
-sshd which host keys it offers and which logins it allows. `harden-full` keeps
-IPv6 on, so the IPv6 sysctls and ufw rules are tested and nothing reboots.
+The harden scenarios run converge in check mode on the fresh hosts first (`check`
+before `converge`); their `prepare.yml` refreshes the apt cache. `harden-defaults`
+and `harden-full` turn IPv6 off, so their hosts reboot; `harden-ipv6` keeps it on,
+so the IPv6 sysctls and ufw rules are tested. Their verify adds
+`harden-defaults/tasks/verify_checks.yml`: the running sysctls, modprobe, apt's
+unattended-upgrades switch, sshd's sftp subsystem, and the running sshd's host keys
+and login methods.
 
 `files` copies plain and vault-encrypted fixtures and checks their contents. The
 vault password in `extensions/molecule/fixtures/` is a throwaway test secret,

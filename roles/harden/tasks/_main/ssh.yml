@@ -7,13 +7,26 @@
     group: root
     mode: "0755"
 
-# The stock sshd_config starts with this line; the drop-in only wins when it comes before every other directive
-- name: Include sshd_config.d first
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    line: Include /etc/ssh/sshd_config.d/*.conf
-    insertbefore: BOF
+- name: Read sshd_config
+  ansible.builtin.slurp:
+    src: /etc/ssh/sshd_config
+  register: __harden_sshd_config
+
+# The drop-in only wins when the Include comes before every other directive, as in the stock sshd_config. Otherwise
+# it goes to the top and any later copy of it is dropped; comments and every other line stay
+- name: Put the Include of sshd_config.d first
+  ansible.builtin.copy:
+    content: "{{ ([__harden_include] + (__harden_lines | reject('match', __harden_include_re) | list)) | join('\n') }}\n"
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: "0644"
     validate: sshd -t -f %s
+  vars:
+    __harden_include: Include /etc/ssh/sshd_config.d/*.conf
+    __harden_include_re: '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf\s*$'
+    __harden_lines: "{{ (__harden_sshd_config.content | b64decode).splitlines() }}"
+  when: __harden_lines | map('trim') | reject('match', '(#|$)') | first | default('') is not match(__harden_include_re)
   notify: Reload sshd
 
 # Validated on its own as a whole config, which also catches a missing Ed25519 host key before sshd would refuse to

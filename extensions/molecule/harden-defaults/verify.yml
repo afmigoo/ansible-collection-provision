@@ -10,21 +10,5 @@
         tasks_from: verification
         vars_from: test
 
-    # The running sshd, not just its config: it must offer only its Ed25519 host key. OpenSSH 10 writes the
-    # "# host:port banner" comments to stdout too
-    - name: Ask sshd for its host keys
-      ansible.builtin.command: ssh-keyscan -t rsa,ecdsa,ed25519 127.0.0.1
-      register: __harden_keyscan
-      changed_when: false
-      failed_when: >-
-        __harden_keyscan.stdout_lines | reject('match', '#') | map('split') | map(attribute=1) | list != ['ssh-ed25519']
-
-    # BatchMode never prompts; the refusal lists the methods sshd would still accept
-    - name: Try a login without a key
-      ansible.builtin.command: >-
-        ssh -o BatchMode=yes -o PubkeyAuthentication=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
-        nobody@127.0.0.1 true
-      register: __harden_login
-      changed_when: false
-      failed_when: >-
-        __harden_login.rc != 255 or 'Permission denied (publickey)' not in __harden_login.stderr
+    - name: Check what only a test can
+      ansible.builtin.import_tasks: ../harden-defaults/tasks/verify_checks.yml

@@ -1,0 +1,7 @@
+---
+# Tests the base role with only its required vars: converge and verify run it with roles/base/vars/test.yml
+# (vars_from: test): the wait, the default packages and IPv6 off, so the hosts reboot. No check step: the Debian boxes ship
+# with empty apt lists, which only the role's own cache refresh fills, so a dry run can't find the packages. No
+# prepare.yml: the role refreshes the apt cache itself.
+provisioner:
+  name: ansible

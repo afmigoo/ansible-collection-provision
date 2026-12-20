@@ -1,0 +1,16 @@
+# {{ harden_managed_header }}
+# sshd keeps the first value it reads for a keyword, and the stock sshd_config includes this directory first, so
+# this file wins over sshd_config and the later drop-ins (e.g. cloud-init's)
+PermitRootLogin {{ _harden_ssh_permit_root_login }}
+PasswordAuthentication {{ 'yes' if harden_ssh_password_login | bool else 'no' }}
+KbdInteractiveAuthentication {{ 'yes' if harden_ssh_password_login | bool else 'no' }}
+PermitEmptyPasswords no
+LoginGraceTime 30
+AllowTcpForwarding {{ 'yes' if harden_ssh_allow_tcp_forwarding | bool else 'no' }}
+AllowAgentForwarding no
+X11Forwarding no
+
+# "-" removes these from OpenSSH's defaults, which differ between versions; a name the version doesn't know is ignored,
+# while a full list with one would stop sshd from starting
+KexAlgorithms -{{ _harden_ssh_kex_removed | join(',') }}
+MACs -{{ _harden_ssh_macs_removed | join(',') }}

@@ -1,0 +1,28 @@
+---
+# apport sets fs.suid_dumpable=2 at every boot, undoing the sysctl drop-in's 0
+- name: Remove apport on Ubuntu
+  ansible.builtin.apt:
+    name: apport
+    state: absent
+  when: ansible_facts['distribution'] == 'Ubuntu'
+
+# Sorts after the distro's own drop-ins (Ubuntu's 10-*.conf, systemd's 50-default.conf), so its values win at boot
+- name: Write the sysctl drop-in
+  ansible.builtin.template:
+    src: etc/sysctl.d/90-harden.conf.j2
+    dest: /etc/sysctl.d/90-harden.conf
+    owner: root
+    group: root
+    mode: "0644"
+    lstrip_blocks: true
+  notify: Apply the sysctl drop-in
+
+# Modules already loaded stay until the next reboot
+- name: Block the unused kernel modules
+  ansible.builtin.template:
+    src: etc/modprobe.d/harden.conf.j2
+    dest: /etc/modprobe.d/harden.conf
+    owner: root
+    group: root
+    mode: "0644"
+    lstrip_blocks: true

@@ -1,35 +1,71 @@
 ---
 # Master gate, the role does nothing unless enabled
 harden_enable: false
-
 # First line of every templated file
 harden_managed_header: Managed by Ansible (afmigoo.provision.harden), local changes will be overwritten
 
 harden_enable_dns: true
-harden_enable_ipv6_disable: true
-harden_enable_os: true
+harden_enable_kernel: true
 harden_enable_ssh: true
 harden_enable_ufw: true
+harden_enable_auto_updates: true
 
 # Written to a systemd-resolved drop-in; skipped on hosts without systemd-resolved
 harden_dns_servers:
   - 1.1.1.1
   - 8.8.8.8
 
-# Reboot when the kernel command line changed (needed for IPv6 to go away)
-harden_reboot: true
+# Written to /etc/sysctl.d/90-harden.conf together with every harden_sysctl__<name> dict (e.g.
+# harden_sysctl__debug: {kernel.yama.ptrace_scope: 0}), so other roles and inventory groups can add or change keys
+# without restating these. Merged with community.general.merge_variables in name order: harden_sysctl first, then the
+# harden_sysctl__* dicts sorted by name, a later value winning. Keys may be globs; a glob that matches nothing (the
+# net.ipv6 ones while IPv6 is off) is skipped, a plain key that doesn't exist fails. Unprivileged user namespaces, IP
+# forwarding and IPv6 router advertisements are left alone: rootless podman, container and libvirt networks and SLAAC
+# need them
+harden_sysctl:
+  # Kernel addresses and the kernel log are for root only
+  kernel.kptr_restrict: 2
+  kernel.dmesg_restrict: 1
+  # ptrace only of a process's own descendants
+  kernel.yama.ptrace_scope: 1
+  kernel.unprivileged_bpf_disabled: 1
+  net.core.bpf_jit_harden: 2
+  # No loading another kernel at runtime, no magic SysRq keys
+  kernel.kexec_load_disabled: 1
+  kernel.sysrq: 0
+  kernel.randomize_va_space: 2
+  # Link and file creation tricks in world-writable sticky directories
+  fs.protected_hardlinks: 1
+  fs.protected_symlinks: 1
+  fs.protected_fifos: 1
+  fs.protected_regular: 2
+  # No core dumps of setuid programs
+  fs.suid_dumpable: 0
+  # Loose reverse path filtering, ignore redirects and source routes. The kernel combines all with each interface's own
+  # value (IPv6 reads only the interface's), so "*" sets every interface; systemd also applies it to interfaces added
+  # later. Loose (2), as systemd's 50-default.conf has it where installed: strict (1) breaks asymmetric routes such as
+  # VPN exit nodes. No log_martians: martians are log noise
+  net.ipv4.tcp_syncookies: 1
+  net.ipv4.conf.*.rp_filter: 2
+  net.ipv4.conf.*.accept_redirects: 0
+  net.ipv4.conf.*.secure_redirects: 0
+  net.ipv4.conf.*.send_redirects: 0
+  net.ipv4.conf.*.accept_source_route: 0
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.icmp_ignore_bogus_error_responses: 1
+  net.ipv6.conf.*.accept_redirects: 0
+  net.ipv6.conf.*.accept_source_route: 0
+# Kernel modules that can't be loaded, not even by an unprivileged socket() call autoloading them
+harden_kernel_blocked_modules:
+  - dccp
+  - sctp
+  - rds
+  - tipc
 
-# Passed to devsec.hardening.ssh_hardening
-harden_ssh_permit_root_login: "yes"
+# "prohibit-password" lets root in with a key only
+harden_ssh_permit_root_login: prohibit-password
 harden_ssh_password_login: false
-harden_ssh_sftp_enabled: false
-
-# devsec os_hardening disables unprivileged user namespaces on Debian (CVE-2021-33909 mitigation),
-# which rootless podman needs; true keeps them on
-harden_os_allow_userns: false
-# Merged into os_hardening's sysctl_overwrite (the role sets that variable itself, so use this one)
-harden_os_sysctl_overwrite: {}
-# Any other ssh_* / os_* variable of devsec.hardening.ssh_hardening / os_hardening can be set directly
+harden_ssh_allow_tcp_forwarding: false
 
 harden_ufw_ssh_port: 22
 # Extra ports to allow besides ssh
@@ -39,3 +75,31 @@ harden_ufw_ssh_port: 22
 harden_ufw_allowed_ports: []
 # Comment of the extra port rules that don't set their own
 harden_ufw_comment: Managed by Ansible (afmigoo.provision.harden)
+
+# Private, not meant to be overridden: PermitRootLogin as sshd spells it, also for an unquoted yes/no (a YAML bool)
+_harden_ssh_permit_root_login: >-
+  {{ (('yes' if harden_ssh_permit_root_login else 'no') if harden_ssh_permit_root_login is boolean
+      else harden_ssh_permit_root_login) }}
+# Private: removed from OpenSSH's default key exchanges and MACs. NIST curves, 2048-bit and group-exchange DH (whose
+# moduli file can hold small primes), SHA-1, 64-bit tags and MACs computed before encryption
+_harden_ssh_kex_removed:
+  - ecdh-sha2-nistp256
+  - ecdh-sha2-nistp384
+  - ecdh-sha2-nistp521
+  - diffie-hellman-group14-sha256
+  - diffie-hellman-group14-sha1
+  - diffie-hellman-group-exchange-sha256
+  - diffie-hellman-group-exchange-sha1
+  - diffie-hellman-group1-sha1
+_harden_ssh_macs_removed:
+  - umac-64-etm@openssh.com
+  - hmac-sha1-etm@openssh.com
+  - umac-64@openssh.com
+  - umac-128@openssh.com
+  - hmac-sha2-256
+  - hmac-sha2-512
+  - hmac-sha1
+
+# Private: harden_sysctl and every harden_sysctl__<name> dict, merged
+# override: a later dict changing a key is the point, not a mistake
+_harden_sysctl: "{{ lookup('community.general.merge_variables', '^harden_sysctl(__.+)?$', pattern_type='regex', override='ignore') }}"

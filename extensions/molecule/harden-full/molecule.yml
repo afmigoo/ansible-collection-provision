@@ -1,0 +1,22 @@
+---
+# Tests the harden role with every part on and its options away from the defaults: converge and verify run it with
+# roles/harden/vars/test-full.yml (vars_from: test-full): other DNS servers, two harden_sysctl__* dicts (a glob
+# among them), another module list, ssh settings and extra ufw ports. check runs converge dry on the fresh hosts
+# first. verify runs the verification with these vars, then harden-defaults' tasks/verify_checks.yml.
+# prepare.yml is harden-defaults' (refreshes the apt cache).
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../harden-defaults/prepare.yml
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy

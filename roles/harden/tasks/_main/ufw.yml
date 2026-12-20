@@ -3,42 +3,62 @@
   ansible.builtin.apt:
     name: ufw
     state: present
+  register: __harden_ufw_install
 
-# With IPv6 off in the kernel, IPV6=yes makes `ufw allow` write IPv6 rules that `ufw enable` drops again,
-# so every run reports a change
-- name: Match ufw IPv6 support to the kernel
-  ansible.builtin.lineinfile:
-    path: /etc/default/ufw
-    regexp: "^IPV6="
-    line: "IPV6={{ 'no' if harden_enable_ipv6_disable | bool else 'yes' }}"
-  notify: Reload ufw
+# In check mode on a host without ufw there is no ufw to configure yet
+- name: Configure ufw
+  when: not (ansible_check_mode and __harden_ufw_install is changed)
+  block:
+    # With IPv6 off in the kernel, IPV6=yes makes `ufw allow` write IPv6 rules that `ufw enable` drops again,
+    # so every run reports a change. IPv6 turned off by a pending reboot (afmigoo.provision.base) counts from the next run
+    - name: Look for IPv6 in the kernel
+      ansible.builtin.stat:
+        path: /proc/sys/net/ipv6
+      register: __harden_ipv6
 
-- name: Allow ssh
-  community.general.ufw:
-    rule: allow
-    port: "{{ harden_ufw_ssh_port | string }}"
-    proto: tcp
-    comment: Allow ssh
+    - name: Match ufw IPv6 support to the kernel
+      ansible.builtin.lineinfile:
+        path: /etc/default/ufw
+        regexp: "^IPV6="
+        line: "IPV6={{ 'yes' if __harden_ipv6.stat.exists else 'no' }}"
+      notify: Reload ufw
 
-# Only adds rules: a port dropped from harden_ufw_allowed_ports stays open until removed by hand
-- name: Allow extra ports
-  community.general.ufw:
-    rule: allow
-    port: "{{ __harden_rule.port | string }}"
-    proto: "{{ __harden_rule.proto | default('tcp') }}"
-    comment: "{{ __harden_rule.comment | default(harden_ufw_comment) or omit }}"
-  loop: "{{ harden_ufw_allowed_ports }}"
-  loop_control:
-    loop_var: __harden_rule
-    label: "{{ __harden_rule.port }}/{{ __harden_rule.proto | default('tcp') }}"
+    # ufw applies its own sysctl file whenever it starts, after the boot's sysctl drop-ins (it sets log_martians and
+    # rp_filter differently); with the role's drop-in it applies that one instead
+    - name: Have ufw apply the role's sysctls
+      ansible.builtin.lineinfile:
+        path: /etc/default/ufw
+        regexp: "^IPT_SYSCTL="
+        line: IPT_SYSCTL=/etc/sysctl.d/90-harden.conf
+      when: harden_enable_kernel | bool
+      notify: Reload ufw
 
-- name: Enable ufw and deny incoming traffic by default
-  community.general.ufw:
-    state: enabled
-    policy: deny
+    - name: Allow ssh
+      community.general.ufw:
+        rule: allow
+        port: "{{ harden_ufw_ssh_port | string }}"
+        proto: tcp
+        comment: Allow ssh
 
-# `ufw enable` only sets ENABLED=yes; the unit that loads the rules at boot is disabled on some images
-- name: Load the ufw rules at boot
-  ansible.builtin.systemd_service:
-    name: ufw.service
-    enabled: true
+    # Only adds rules: a port dropped from harden_ufw_allowed_ports stays open until removed by hand
+    - name: Allow extra ports
+      community.general.ufw:
+        rule: allow
+        port: "{{ __harden_rule.port | string }}"
+        proto: "{{ __harden_rule.proto | default('tcp') }}"
+        comment: "{{ __harden_rule.comment | default(harden_ufw_comment) or omit }}"
+      loop: "{{ harden_ufw_allowed_ports }}"
+      loop_control:
+        loop_var: __harden_rule
+        label: "{{ __harden_rule.port }}/{{ __harden_rule.proto | default('tcp') }}"
+
+    - name: Enable ufw and deny incoming traffic by default
+      community.general.ufw:
+        state: enabled
+        policy: deny
+
+    # `ufw enable` only sets ENABLED=yes; the unit that loads the rules at boot is disabled on some images
+    - name: Load the ufw rules at boot
+      ansible.builtin.systemd_service:
+        name: ufw.service
+        enabled: true

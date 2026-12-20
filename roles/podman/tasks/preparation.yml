@@ -23,8 +23,7 @@
     that:
       - __podman_userns.content is not defined or (__podman_userns.content | b64decode | trim) != '0'
     fail_msg: >-
-      kernel.unprivileged_userns_clone is 0, so rootless podman cannot start. devsec os_hardening sets it;
-      with afmigoo.provision.harden set harden_os_allow_userns: true.
+      kernel.unprivileged_userns_clone is 0, so rootless podman cannot start. Set it to 1 (sysctl.d drop-in).
     quiet: true
   when: podman_rootless_users | length > 0
 

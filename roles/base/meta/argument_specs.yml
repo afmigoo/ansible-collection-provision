@@ -3,13 +3,18 @@ argument_specs:
   main:
     short_description: Base setup of a Debian or Ubuntu box
     description:
-      - Waits for the host and installs base packages.
+      - Waits for the host, installs base packages and disables IPv6 on the kernel command line.
+      - The first run reboots the host when the kernel command line changes.
     author: afmigoo
     options:
       base_enable:
         type: bool
         default: false
         description: Master gate; the role does nothing unless true.
+      base_managed_header:
+        type: str
+        default: Managed by Ansible (afmigoo.provision.base), local changes will be overwritten
+        description: Comment written at the top of every templated file.
       base_enable_wait:
         type: bool
         default: true
@@ -18,6 +23,10 @@ argument_specs:
         type: bool
         default: true
         description: Update the apt cache, install and upgrade packages.
+      base_enable_ipv6_disable:
+        type: bool
+        default: true
+        description: Add ipv6.disable=1 to the kernel command line via a GRUB drop-in.
       base_wait_timeout:
         type: int
         default: 300
@@ -36,12 +45,20 @@ argument_specs:
         type: bool
         default: false
         description: Upgrade all installed packages (apt safe upgrade).
+      base_reboot:
+        type: bool
+        default: true
+        description: Reboot when the GRUB drop-in changed or the running kernel still has IPv6.
   verification:
     short_description: Verify the base setup
     description:
-      - Checks that the base packages are installed.
+      - Checks that the base packages are installed and that IPv6 is off.
     author: afmigoo
     options:
+      base_enable_ipv6_disable:
+        type: bool
+        default: true
+        description: Expect no IPv6 addresses.
       base_packages:
         type: list
         elements: str

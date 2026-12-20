@@ -36,7 +36,8 @@
     shell: "{{ agent_sandbox_shell }}"
     create_home: true
 
-# The same mode devsec os_hardening enforces on regular users' homes, which runs before this user exists
+# useradd's mode for a new home differs by distro and release (HOME_MODE in login.defs); the agent's SSH key and
+# tokens live there
 - name: Keep the agent home private
   ansible.builtin.file:
     path: "{{ agent_sandbox_home }}"

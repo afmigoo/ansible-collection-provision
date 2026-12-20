@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- `harden` no longer uses `devsec.hardening`, which is dropped as a dependency. The role sets a smaller baseline of
+  its own; reprovision hosts the devsec roles hardened, since their files (PAM, `login.defs`, limits,
+  `/etc/sysctl.d/90-dev-sec.conf`, devsec's full `sshd_config`) stay behind.
+  - SSH (`harden_enable_ssh`): a drop-in, `/etc/ssh/sshd_config.d/00-harden.conf`, with the `Include` of that
+    directory moved before every other directive of `sshd_config`. Weak key exchanges and MACs removed from
+    OpenSSH's defaults, `LoginGraceTime 30`, no agent or X11 forwarding; host keys, accepted key types and sftp are
+    left as `sshd_config` has them. `harden_ssh_permit_root_login` defaults to `prohibit-password` (was `yes`) and
+    no longer takes `without-password`; `harden_ssh_allow_tcp_forwarding` (default `false`) is new and
+    `harden_ssh_sftp_enabled` is gone.
+  - Kernel (`harden_enable_kernel` and tag `harden_kernel`, replacing `harden_enable_os` and `harden_os`):
+    `/etc/sysctl.d/90-harden.conf` from `harden_sysctl` plus every `harden_sysctl__<name>` dict (merged like
+    `base_packages`; replaces `harden_os_sysctl_overwrite`; keys may be globs). It sets loose reverse path filtering
+    and the redirect and source-route keys on every interface (`net.ipv4.conf.*.…`); ufw applies it instead of
+    `/etc/ufw/sysctl.conf` (`IPT_SYSCTL`). `/etc/modprobe.d/harden.conf` blocks `harden_kernel_blocked_modules`
+    (`dccp`, `sctp`, `rds`, `tipc`). Unprivileged user namespaces, IP forwarding and IPv6 router advertisements stay
+    as the distro sets them, so `harden_os_allow_userns` is gone and the `*_from_scratch` playbooks no longer set
+    it. Apport is still removed on Ubuntu.
+  - Automatic updates (`harden_enable_auto_updates`, tag `harden_auto_updates`, new): unattended-upgrades with the
+    apt timers on.
+  - IPv6 off moved to `base` (below): `harden_enable_ipv6_disable`, `harden_reboot` and the tag `harden_ipv6` are
+    gone. ufw's `IPV6=` follows the running kernel.
+  - Gone with devsec: PAM and password ageing, `login.defs`, auditd, SUID/SGID stripping, filesystem module
+    blacklists, `/proc` hidepid, `MaxAuthTries 2`, and the workarounds for devsec (`ssh.socket`, `/var/log` mode,
+    `/run/faillock`).
+  - Verification checks the settings sshd takes (`sshd -T`: login options, no removed key exchange or MAC), that the
+    sysctl, modprobe and apt drop-ins hold the role's lines, and the apt upgrade timer.
+- `base` turns IPv6 off on the kernel command line (`base_enable_ipv6_disable`, tag `base_ipv6`, `base_reboot`),
+  moved from `harden`; its verification checks that no IPv6 address is left.
+- Molecule: `base` and `harden` are tested by `<role>-defaults` (required vars only) and `<role>-full` (every part
+  on, options set); the harden ones dry-run converge first, and their verify also reads the running sysctls,
+  modprobe, apt and the login methods the running sshd allows.
+
 ## 0.6.0
 
 - Removed the `podman_lab` playbook.

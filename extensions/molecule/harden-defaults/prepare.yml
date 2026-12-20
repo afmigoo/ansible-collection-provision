@@ -1,5 +1,6 @@
 ---
-# harden installs ufw without refreshing the apt cache; in the playbooks base runs first and refreshes it
+# harden installs ufw and unattended-upgrades without refreshing the apt cache; in the playbooks base runs first and
+# refreshes it
 - name: Prepare
   hosts: all
   gather_facts: false

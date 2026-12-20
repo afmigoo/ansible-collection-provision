@@ -13,3 +13,18 @@
       {{ lookup('community.general.merge_variables', '^base_packages(__.+)?$', pattern_type='regex')
          | difference(ansible_facts['packages'].keys()) }}
   tags: [base, base_verify]
+
+- name: Check for IPv6 addresses
+  ansible.builtin.command: ip -6 addr show
+  register: __base_ipv6
+  changed_when: false
+  check_mode: false
+  when: base_enable_ipv6_disable | bool
+  tags: [base, base_verify]
+
+- name: Assert that IPv6 is off
+  ansible.builtin.assert:
+    that: __base_ipv6.stdout | trim | length == 0
+    fail_msg: "IPv6 addresses present: {{ __base_ipv6.stdout_lines }}"
+  when: base_enable_ipv6_disable | bool
+  tags: [base, base_verify]

@@ -1,0 +1,6 @@
+# {{ harden_managed_header }}
+# blacklist stops autoloading by alias (a socket() call does that), install stops an explicit modprobe
+{% for __harden_module in harden_kernel_blocked_modules %}
+blacklist {{ __harden_module }}
+install {{ __harden_module }} /bin/false
+{% endfor %}

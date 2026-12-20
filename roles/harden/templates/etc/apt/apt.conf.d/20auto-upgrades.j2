@@ -1,0 +1,5 @@
+// {{ harden_managed_header }}
+// Refresh the package lists and run unattended-upgrades daily (apt-daily.timer, apt-daily-upgrade.timer), with the
+// origins of /etc/apt/apt.conf.d/50unattended-upgrades
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";

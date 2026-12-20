@@ -1,0 +1,60 @@
+---
+# Checks only a test can do, after the role's verification in every harden scenario's verify.yml (import_tasks); they
+# use the role vars that import brought in
+
+# Every key (a glob like net.ipv4.conf.*.accept_redirects too) must match a running key, and each match must have the
+# value
+- name: Read the running sysctls
+  ansible.builtin.command: sysctl -a
+  register: __harden_sysctl_all
+  changed_when: false
+  failed_when: __harden_sysctl_all.stdout_lines | length == 0
+
+- name: Assert the running sysctls
+  ansible.builtin.assert:
+    that:
+      - __harden_matches | length > 0
+      - __harden_matches | map('regex_replace', '^\S+ = ', '') | map('regex_replace', '\s+', ' ') | map('trim')
+        | reject('equalto', __harden_entry.value | string) | list | length == 0
+    fail_msg: "{{ __harden_entry.key }} should be {{ __harden_entry.value }}: {{ __harden_matches }}"
+    quiet: true
+  vars:
+    __harden_key_re: "^{{ __harden_entry.key | regex_escape | replace('\\*', '[^.]+') }} = "
+    __harden_matches: "{{ __harden_sysctl_all.stdout_lines | select('match', __harden_key_re) | list }}"
+  loop: "{{ _harden_sysctl | dict2items }}"
+  loop_control:
+    loop_var: __harden_entry
+    label: "{{ __harden_entry.key }}"
+
+- name: Ask modprobe how it would load the blocked modules
+  ansible.builtin.command:
+    argv: [modprobe, --dry-run, --verbose, "{{ __harden_module }}"]
+  register: __harden_modprobe
+  changed_when: false
+  failed_when: "'install /bin/false' not in __harden_modprobe.stdout"
+  loop: "{{ harden_kernel_blocked_modules }}"
+  loop_control:
+    loop_var: __harden_module
+
+- name: Read the unattended-upgrades switch as apt sees it
+  ansible.builtin.command: apt-config shell value APT::Periodic::Unattended-Upgrade
+  register: __harden_uu
+  changed_when: false
+  failed_when: __harden_uu.stdout | trim != "value='1'"
+
+# sftp is sshd_config's own Subsystem line, which the drop-in must leave working (scp uses it)
+- name: Check that sshd still has the sftp subsystem
+  ansible.builtin.command: sshd -T
+  register: __harden_sshd_config
+  changed_when: false
+  failed_when: __harden_sshd_config.stdout_lines | select('match', 'subsystem sftp ') | list | length == 0
+
+# BatchMode never prompts; the refusal lists the methods sshd would still accept
+- name: Try a login without a key
+  ansible.builtin.command: >-
+    ssh -o BatchMode=yes -o PubkeyAuthentication=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+    nobody@127.0.0.1 true
+  register: __harden_login
+  changed_when: false
+  failed_when: >-
+    __harden_login.rc != 255 or 'Permission denied (publickey)' not in __harden_login.stderr

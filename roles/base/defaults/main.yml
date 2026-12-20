@@ -1,9 +1,12 @@
 ---
 # Master gate, the role does nothing unless enabled
 base_enable: false
+# First line of every templated file
+base_managed_header: Managed by Ansible (afmigoo.provision.base), local changes will be overwritten
 
 base_enable_wait: true
 base_enable_packages: true
+base_enable_ipv6_disable: true
 
 # wait_for_connection timeout in seconds (a fresh cloud server may still be booting)
 base_wait_timeout: 300
@@ -18,3 +21,5 @@ base_packages:
   - tmux
 # Run a safe `apt upgrade` of everything installed
 base_upgrade: false
+# Reboot when the kernel command line changed (needed for IPv6 to go away)
+base_reboot: true

@@ -1,0 +1,4 @@
+# {{ harden_managed_header }}
+{% for __harden_key, __harden_value in _harden_sysctl.items() %}
+{{ __harden_key }} = {{ __harden_value }}
+{% endfor %}

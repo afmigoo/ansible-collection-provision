@@ -24,15 +24,15 @@
 - name: Read the running kernel command line
   ansible.builtin.slurp:
     src: /proc/cmdline
-  register: __harden_cmdline
+  register: __base_cmdline
 
 - name: Schedule a reboot while the running kernel still has IPv6
   ansible.builtin.debug:
     msg: ipv6.disable=1 is not on the running kernel command line, rebooting at the end of the play
   changed_when: true
   when:
-    - harden_reboot | bool
-    - "'ipv6.disable=1' not in (__harden_cmdline.content | b64decode)"
+    - base_reboot | bool
+    - "'ipv6.disable=1' not in (__base_cmdline.content | b64decode)"
   notify:
     - Update GRUB
     - Reboot for kernel command line changes

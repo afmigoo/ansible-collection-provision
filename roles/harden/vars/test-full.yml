@@ -1,0 +1,25 @@
+---
+# Test vars for the harden-full scenario, loaded with vars_from: test-full; the role itself never loads them
+harden_enable: true
+# Not the default, so the drop-in shows the role used it
+harden_dns_servers: [1.1.1.1, 9.9.9.9]
+# Additions merged into the default harden_sysctl: one the role sets, with another value, one it doesn't set, and a
+# glob; the later dict (by name) wins for the key both set
+harden_sysctl__test:
+  kernel.yama.ptrace_scope: 3
+  vm.swappiness: 10
+harden_sysctl__test_more:
+  kernel.yama.ptrace_scope: 2
+  net.ipv4.conf.*.arp_ignore: 1
+harden_kernel_blocked_modules: [dccp, sctp, rds, tipc, jffs2]
+harden_ssh_permit_root_login: "no"
+harden_ssh_allow_tcp_forwarding: true
+# One extra port per form: default proto and comment, UDP with its own comment, any protocol without a comment
+harden_ufw_allowed_ports:
+  - port: 443
+  - port: 51820
+    proto: udp
+    comment: WireGuard
+  - port: 53
+    proto: any
+    comment: ""

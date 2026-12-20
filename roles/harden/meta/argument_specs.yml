@@ -3,9 +3,9 @@ argument_specs:
   main:
     short_description: Harden a Debian or Ubuntu box
     description:
-      - Points systemd-resolved at fixed DNS servers, disables IPv6 on the kernel command line, applies
-        devsec.hardening.os_hardening and ssh_hardening and enables ufw with deny-by-default incoming.
-      - Any other ssh_* / os_* variable of the devsec roles can be set directly.
+      - Points systemd-resolved at fixed DNS servers, disables IPv6 on the kernel command line, sets hardening sysctls
+        and blocks unused network protocol modules, limits sshd to key logins with Ed25519 keys, enables ufw with
+        deny-by-default incoming and turns on unattended upgrades.
       - The first run reboots the host when the kernel command line changes.
     author: afmigoo
     options:
@@ -30,47 +30,56 @@ argument_specs:
         type: bool
         default: true
         description: Add ipv6.disable=1 to the kernel command line via a GRUB drop-in.
-      harden_enable_os:
+      harden_enable_kernel:
         type: bool
         default: true
         description:
-          - Apply devsec.hardening.os_hardening (sysctl, PAM, login.defs, mounts, suid bits, auditd).
-          - Set its os_* and sysctl_* variables directly to tune it.
-      harden_os_allow_userns:
-        type: bool
-        default: false
-        description:
-          - Keep unprivileged user namespaces on (kernel.unprivileged_userns_clone=1).
-          - os_hardening turns them off on Debian and Ubuntu as a CVE-2021-33909 mitigation, which breaks rootless podman.
-      harden_os_sysctl_overwrite:
+          - Write /etc/sysctl.d/90-harden.conf and apply it, and block O(harden_kernel_blocked_modules) in
+            /etc/modprobe.d/harden.conf. Removes apport on Ubuntu, which would reset fs.suid_dumpable at boot.
+          - Restricts kernel pointers, dmesg, ptrace (descendants only), unprivileged BPF, kexec and SysRq, protects
+            links and files in sticky directories, turns off core dumps of setuid programs, and drops spoofed
+            sources, redirects and source routes. Unprivileged user namespaces, IP forwarding and IPv6 router
+            advertisements are left alone.
+      harden_sysctl_overrides:
         type: dict
         default: {}
-        description: Sysctls merged into os_hardening's sysctl_overwrite, which this role sets.
+        description:
+          - Sysctls merged over the role's own; a key the role doesn't set is added.
+          - With O(harden_enable_ipv6_disable) the net.ipv6 keys don't exist, so don't set any.
+      harden_kernel_blocked_modules:
+        type: list
+        elements: str
+        default: [dccp, sctp, rds, tipc]
+        description:
+          - Kernel modules modprobe refuses to load, by name or by an alias (any user's socket() call autoloads
+            network protocols that way). A module already loaded stays until the next reboot.
       harden_enable_ssh:
         type: bool
         default: true
-        description: Apply devsec.hardening.ssh_hardening.
-      harden_enable_ufw:
-        type: bool
-        default: true
-        description: Allow ssh and the extra ports, deny all other incoming traffic.
-      harden_reboot:
-        type: bool
-        default: true
-        description: Reboot when the GRUB config changed.
+        description:
+          - Write /etc/ssh/sshd_config.d/00-harden.conf, put the Include of that directory first in sshd_config and
+            reload sshd.
+          - sshd then uses only the Ed25519 host key and accepts only Ed25519 user keys and certificates (security
+            keys included), and drops weak key exchanges and MACs. The run fails before any change when the user
+            Ansible logged in as has no Ed25519 key in ~/.ssh/authorized_keys.
+          - Also MaxAuthTries 3, LoginGraceTime 30 and no agent or X11 forwarding. sftp stays as sshd_config has it.
       harden_ssh_permit_root_login:
         type: str
-        default: "yes"
-        choices: ["yes", "no", "without-password", "prohibit-password", "forced-commands-only"]
+        default: prohibit-password
+        choices: ["yes", "no", "prohibit-password", "forced-commands-only"]
         description: sshd PermitRootLogin.
       harden_ssh_password_login:
         type: bool
         default: false
-        description: Allow password logins.
-      harden_ssh_sftp_enabled:
+        description: Allow password and keyboard-interactive logins.
+      harden_ssh_allow_tcp_forwarding:
         type: bool
         default: false
-        description: Enable the sftp subsystem.
+        description: sshd AllowTcpForwarding.
+      harden_enable_ufw:
+        type: bool
+        default: true
+        description: Allow ssh and the extra ports, deny all other incoming traffic.
       harden_ufw_ssh_port:
         type: int
         default: 22
@@ -99,11 +108,22 @@ argument_specs:
         type: str
         default: Managed by Ansible (afmigoo.provision.harden)
         description: Comment of the extra port rules that don't set their own.
+      harden_enable_updates:
+        type: bool
+        default: true
+        description:
+          - Install unattended-upgrades and have the apt timers refresh the package lists and upgrade daily, with the
+            origins of /etc/apt/apt.conf.d/50unattended-upgrades. Nothing reboots for a kernel update.
+      harden_reboot:
+        type: bool
+        default: true
+        description: Reboot when the GRUB config changed.
   verification:
     short_description: Verify the hardening
     description:
-      - Checks the sshd config, name resolution and the systemd-resolved DNS drop-in, that ufw is active and has a rule
-        for every extra port and protocol, that IPv6 is off and that the devsec OS hardening applied.
+      - Checks the sshd config and the settings sshd reads (sshd -T), name resolution and the systemd-resolved DNS
+        drop-in, that ufw is active and has a rule for every extra port and protocol, that IPv6 is off, the running
+        sysctls, that modprobe won't load the blocked modules, and that apt runs unattended upgrades.
     author: afmigoo
     options:
       harden_enable_dns:
@@ -115,14 +135,40 @@ argument_specs:
         elements: str
         default: [1.1.1.1, 8.8.8.8]
         description: DNS servers the drop-in must list.
-      harden_enable_os:
-        type: bool
-        default: true
-        description: Expect the devsec sysctl drop-in.
       harden_enable_ipv6_disable:
         type: bool
         default: true
         description: Expect IPv6 to be disabled.
+      harden_enable_kernel:
+        type: bool
+        default: true
+        description: Expect the sysctls and the blocked modules.
+      harden_sysctl_overrides:
+        type: dict
+        default: {}
+        description: Sysctls the running kernel must have, over the role's own.
+      harden_kernel_blocked_modules:
+        type: list
+        elements: str
+        default: [dccp, sctp, rds, tipc]
+        description: Modules modprobe must refuse.
+      harden_enable_ssh:
+        type: bool
+        default: true
+        description: Expect the sshd settings.
+      harden_ssh_permit_root_login:
+        type: str
+        default: prohibit-password
+        choices: ["yes", "no", "prohibit-password", "forced-commands-only"]
+        description: Expected PermitRootLogin.
+      harden_ssh_password_login:
+        type: bool
+        default: false
+        description: Whether password logins are expected to be allowed.
+      harden_ssh_allow_tcp_forwarding:
+        type: bool
+        default: false
+        description: Expected AllowTcpForwarding.
       harden_enable_ufw:
         type: bool
         default: true
@@ -145,3 +191,7 @@ argument_specs:
           comment:
             type: str
             description: Comment on the ufw rule; not checked.
+      harden_enable_updates:
+        type: bool
+        default: true
+        description: Expect unattended upgrades to be on.

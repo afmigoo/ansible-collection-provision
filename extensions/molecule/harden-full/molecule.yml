@@ -1,0 +1,22 @@
+---
+# Tests the harden role with every option set: converge and verify run it with roles/harden/vars/test-full.yml
+# (vars_from: test-full): other DNS servers, sysctl overrides, another module list, ssh settings and extra ufw ports.
+# IPv6 stays on, the only part left off, so the IPv6 sysctls and ufw's IPv6 rules run and the hosts don't reboot.
+# check runs converge dry on the fresh hosts first.
+# prepare.yml is harden-defaults' (refreshes the apt cache).
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../harden-defaults/prepare.yml
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy

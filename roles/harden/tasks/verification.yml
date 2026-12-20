@@ -9,6 +9,15 @@
       failed_when: false
       check_mode: false
 
+    # What sshd reads from sshd_config and every drop-in, so another drop-in or a missing Include shows up here
+    - name: Read the effective sshd config
+      ansible.builtin.command: sshd -T
+      register: __harden_sshd_config
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: harden_enable_ssh | bool
+
     - name: Check name resolution
       ansible.builtin.command: getent hosts deb.debian.org
       register: __harden_resolve
@@ -43,10 +52,41 @@
       register: __harden_ufw_boot
       failed_when: false
 
-    - name: Check the devsec sysctl drop-in
-      ansible.builtin.stat:
-        path: /etc/sysctl.d/90-dev-sec.conf
+    # One value per line, in the order of the keys
+    - name: Read the sysctls
+      ansible.builtin.command:
+        argv: "{{ ['sysctl', '-n'] + (_harden_sysctl | list) }}"
       register: __harden_sysctl
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: harden_enable_kernel | bool
+
+    - name: Ask modprobe how it would load the blocked modules
+      ansible.builtin.command:
+        argv: [modprobe, --dry-run, --verbose, "{{ __harden_module }}"]
+      register: __harden_modprobe
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      loop: "{{ harden_kernel_blocked_modules if harden_enable_kernel | bool else [] }}"
+      loop_control:
+        loop_var: __harden_module
+
+    - name: Read the unattended-upgrades switch as apt sees it
+      ansible.builtin.command: apt-config shell value APT::Periodic::Unattended-Upgrade
+      register: __harden_uu
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: harden_enable_updates | bool
+
+    - name: Check the apt upgrade timer
+      ansible.builtin.systemd_service:
+        name: apt-daily-upgrade.timer
+      register: __harden_uu_timer
+      failed_when: false
+      when: harden_enable_updates | bool
 
     - name: Check for IPv6 addresses
       ansible.builtin.command: ip -6 addr show
@@ -60,23 +100,79 @@
         that:
           - __harden_sshd.rc == 0
           - __harden_resolve is skipped or __harden_resolve.rc == 0
-          - _harden_dns_ok | bool
+          - __harden_dns_ok | bool
           - "not (harden_enable_ufw | bool) or 'Status: active' in __harden_ufw.stdout"
           - not (harden_enable_ufw | bool) or __harden_ufw_boot.status.UnitFileState | default('') == 'enabled'
           - not (harden_enable_ipv6_disable | bool) or __harden_ipv6.stdout | trim | length == 0
-          - not (harden_enable_os | bool) or __harden_sysctl.stat.exists
+          - __harden_sysctl is skipped or __harden_sysctl.rc == 0
+          - __harden_uu is skipped or __harden_uu.stdout | trim == "value='1'"
+          - __harden_uu_timer is skipped or __harden_uu_timer.status.ActiveState | default('') == 'active'
         fail_msg: >-
           sshd -t rc={{ __harden_sshd.rc }}; DNS lookup rc={{ __harden_resolve.rc | default('n/a') }}; DNS drop-in
-          {{ 'n/a' if __harden_dns is skipped else 'ok' if _harden_dns_ok | bool else 'lacks ' ~ _harden_dns_line }};
+          {{ 'n/a' if __harden_dns is skipped else 'ok' if __harden_dns_ok | bool else 'lacks ' ~ __harden_dns_line }};
           ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }},
           at boot: {{ __harden_ufw_boot.status.UnitFileState | default('n/a') }};
           IPv6 addresses present: {{ __harden_ipv6.stdout | trim | length > 0 }};
-          devsec sysctl drop-in present: {{ __harden_sysctl.stat.exists }}
+          sysctl: {{ __harden_sysctl.stderr | default('n/a') }};
+          apt Unattended-Upgrade: {{ __harden_uu.stdout | default('n/a') | trim }},
+          apt-daily-upgrade.timer: {{ __harden_uu_timer.status.ActiveState | default('n/a') }}
       vars:
-        _harden_dns_line: "DNS={{ harden_dns_servers | join(' ') }}"
-        _harden_dns_ok: >-
+        __harden_dns_line: "DNS={{ harden_dns_servers | join(' ') }}"
+        __harden_dns_ok: >-
           {{ __harden_dns is skipped
-             or _harden_dns_line in (__harden_dns.content | default('') | b64decode).splitlines() }}
+             or __harden_dns_line in (__harden_dns.content | default('') | b64decode).splitlines() }}
+
+    # sshd -T writes keywords in lower case, and OpenSSH up to 10.0 (Debian 13) writes prohibit-password as its older
+    # name without-password
+    - name: Assert the effective sshd settings
+      ansible.builtin.assert:
+        that: __harden_setting in __harden_sshd_lines
+        fail_msg: "sshd -T lacks '{{ __harden_setting }}' (rc={{ __harden_sshd_config.rc }})"
+        quiet: true
+      vars:
+        __harden_sshd_lines: >-
+          {{ __harden_sshd_config.stdout_lines
+             | map('regex_replace', '^permitrootlogin without-password$', 'permitrootlogin prohibit-password') }}
+      loop:
+        - permitrootlogin {{ harden_ssh_permit_root_login }}
+        - passwordauthentication {{ 'yes' if harden_ssh_password_login | bool else 'no' }}
+        - kbdinteractiveauthentication {{ 'yes' if harden_ssh_password_login | bool else 'no' }}
+        - allowtcpforwarding {{ 'yes' if harden_ssh_allow_tcp_forwarding | bool else 'no' }}
+        - hostkeyalgorithms {{ _harden_ssh_ed25519_algorithms }}
+        - pubkeyacceptedalgorithms {{ _harden_ssh_ed25519_algorithms }}
+      loop_control:
+        loop_var: __harden_setting
+      when: harden_enable_ssh | bool
+
+    - name: Assert that sshd uses only the Ed25519 host key
+      ansible.builtin.assert:
+        that: __harden_sshd_config.stdout_lines | select('match', 'hostkey ') | list == ['hostkey /etc/ssh/ssh_host_ed25519_key']
+        fail_msg: "sshd host keys: {{ __harden_sshd_config.stdout_lines | select('match', 'hostkey ') | list }}"
+      when: harden_enable_ssh | bool
+
+    - name: Assert the sysctls
+      ansible.builtin.assert:
+        that: (__harden_sysctl.stdout_lines[__harden_index] | default('')).split() == (__harden_entry.value | string).split()
+        fail_msg: >-
+          {{ __harden_entry.key }} is {{ __harden_sysctl.stdout_lines[__harden_index] | default('unreadable') }},
+          expected {{ __harden_entry.value }}
+        quiet: true
+      loop: "{{ _harden_sysctl | dict2items }}"
+      loop_control:
+        loop_var: __harden_entry
+        index_var: __harden_index
+        label: "{{ __harden_entry.key }}"
+      when: harden_enable_kernel | bool
+
+    - name: Assert that the blocked modules can't load
+      ansible.builtin.assert:
+        that: "'install /bin/false' in __harden_result.stdout"
+        fail_msg: "modprobe would load {{ __harden_result.__harden_module }}: {{ __harden_result.stdout }}{{ __harden_result.stderr }}"
+        quiet: true
+      loop: "{{ __harden_modprobe.results }}"
+      loop_control:
+        loop_var: __harden_result
+        label: "{{ __harden_result.__harden_module }}"
 
     # `ufw status` starts each rule line with port/proto, or just the port for proto any
     - name: Assert the extra port rules

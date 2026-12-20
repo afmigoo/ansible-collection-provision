@@ -1,6 +1,6 @@
 ---
-# Base setup and hardening of a server: DNS, packages, IPv6 off, devsec SSH
-# hardening, ufw. The first run reboots the host (IPv6 off via GRUB).
+# Base setup and hardening of a server: DNS, packages, IPv6 off, sysctls, SSH with Ed25519 keys only, ufw, unattended
+# upgrades. The first run reboots the host (IPv6 off via GRUB).
 - name: Basic setup and hardening
   hosts: "{{ provision_hosts | default('all') }}"
   gather_facts: false

@@ -10,8 +10,6 @@
     base_enable: true
     base_upgrade: true
     harden_enable: true
-    # rootless podman for the agent needs unprivileged user namespaces
-    harden_os_allow_userns: true
     agent_sandbox_enable: true
     opencode_sandbox_enable: true
     # Copies nothing unless files_list or a files_list__<name> list is set

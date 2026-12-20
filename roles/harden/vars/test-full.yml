@@ -1,0 +1,23 @@
+---
+# Test vars for the harden-full scenario, loaded with vars_from: test-full; the role itself never loads them
+harden_enable: true
+# IPv6 stays on, so the IPv6 sysctls and ufw's IPv6 rules are tested too (harden-defaults turns it off)
+harden_enable_ipv6_disable: false
+# Not the default, so the drop-in shows the role used it
+harden_dns_servers: [1.1.1.1, 9.9.9.9]
+# One the role sets, with another value, and one it doesn't set
+harden_sysctl_overrides:
+  kernel.yama.ptrace_scope: 2
+  vm.swappiness: 10
+harden_kernel_blocked_modules: [dccp, sctp, rds, tipc, jffs2]
+harden_ssh_permit_root_login: "no"
+harden_ssh_allow_tcp_forwarding: true
+# One extra port per form: default proto and comment, UDP with its own comment, any protocol without a comment
+harden_ufw_allowed_ports:
+  - port: 443
+  - port: 51820
+    proto: udp
+    comment: WireGuard
+  - port: 53
+    proto: any
+    comment: ""

@@ -10,7 +10,7 @@ Ansible collection to provision, set up and harden Debian (12, 13) and Ubuntu
 | Role | What it does |
 |------|--------------|
 | `afmigoo.provision.base` | Waits for the host, installs base packages (`base_packages` plus every `base_packages__<name>` list), optionally upgrades |
-| `afmigoo.provision.harden` | DNS servers for systemd-resolved, IPv6 off (GRUB drop-in, reboots), `devsec.hardening.os_hardening` and `ssh_hardening`, ufw deny-by-default with ssh and extra ports allowed. Tune the devsec roles with their own `os_*` / `ssh_*` variables |
+| `afmigoo.provision.harden` | DNS servers for systemd-resolved, IPv6 off (GRUB drop-in, reboots), hardening sysctls and unused network protocol modules blocked, sshd with key logins and Ed25519 keys only, ufw deny-by-default with ssh and extra ports allowed, unattended upgrades |
 | `afmigoo.provision.podman` | Installs podman, gives rootless users non-overlapping subuid/subgid ranges, enables lingering; opt-in limits on `user.slice` (all users, so all rootless containers) |
 | `afmigoo.provision.agent_sandbox` | `agent` user with a private home, rootless podman, a git SSH key and the context shared by coding agents in `~/.agents` (`AGENTS.md`, skills, commands); installs no agent |
 | `afmigoo.provision.claude_sandbox` | Claude Code for the agent user: pinned install, `settings.json`, plugins, links to `~/.agents` |
@@ -79,7 +79,7 @@ collections:
     version: main
 ```
 
-Dependencies (`devsec.hardening`, `community.general`, `community.crypto`) are installed with it.
+Dependencies (`community.general`, `community.crypto`) are installed with it.
 
 ## Usage
 
@@ -103,6 +103,23 @@ A rule without its own comment gets `harden_ufw_comment` ("Managed by Ansible (a
 
 Provisioning only adds ufw rules: a port removed from the list stays open until you delete its rule
 (`ufw delete allow 51820/udp`).
+
+The role is a small baseline of its own, not a CIS benchmark:
+
+- **SSH**: `/etc/ssh/sshd_config.d/00-harden.conf`, which wins over `sshd_config` and later drop-ins. Key logins
+  only (`harden_ssh_password_login`), root with a key only (`harden_ssh_permit_root_login: prohibit-password`), no
+  TCP, agent or X11 forwarding (`harden_ssh_allow_tcp_forwarding`), and only Ed25519: sshd offers its Ed25519 host
+  key alone and accepts only Ed25519 user keys and certificates (security keys too). Weak key exchanges and MACs are
+  removed from OpenSSH's defaults; sftp stays on. Before any change the run fails when the user Ansible logged in as
+  has no Ed25519 key in `~/.ssh/authorized_keys`, since the next login would be refused.
+- **Kernel**: `/etc/sysctl.d/90-harden.conf` (kernel pointers, dmesg, ptrace, unprivileged BPF, kexec, SysRq,
+  protected links and files, no setuid core dumps, no redirects or source routes, strict reverse path filtering;
+  `harden_sysctl_overrides` changes or adds keys) and `/etc/modprobe.d/harden.conf`, which keeps any user's
+  `socket()` call from loading `dccp`, `sctp`, `rds` and `tipc` (`harden_kernel_blocked_modules`). Unprivileged user
+  namespaces (rootless podman), IP forwarding (container and libvirt networks) and IPv6 router advertisements are
+  left alone. Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
+- **Updates**: unattended-upgrades with the apt timers on, using the distro's origins
+  (`/etc/apt/apt.conf.d/50unattended-upgrades`). Nothing reboots for a new kernel.
 
 ### Agent sandbox
 
@@ -340,11 +357,13 @@ for secrets (gitleaks) and workflow problems (actionlint, zizmor). The Molecule 
 
 ### Molecule tests
 
-`extensions/molecule/` has one scenario per role (`base`, `harden`, `podman`,
-`agent_sandbox`, `claude_sandbox`, `opencode_sandbox`, `vagrant`, `files`);
+`extensions/molecule/` has one scenario per role (`base`, `podman`,
+`agent_sandbox`, `claude_sandbox`, `opencode_sandbox`, `vagrant`, `files`) or, for
+roles moved to that layout, two: `<role>-defaults` with only the required vars and
+`<role>-full` with every option set (`harden-defaults`, `harden-full`);
 the playbooks only combine roles and are syntax-checked in CI. Each scenario runs its role alone with the role's test vars,
-`roles/<role>/vars/test.yml` (`import_role` with `vars_from: test`; the role never
-loads that file itself). A scenario's `prepare.yml` sets up what the role expects
+`roles/<role>/vars/test.yml` (`import_role` with `vars_from: test`; `test-full.yml` in
+`<role>-full`; the role never loads them itself). A scenario's `prepare.yml` sets up what the role expects
 from the host, e.g. the users for `podman` or `agent_sandbox` for the agent roles.
 Each boots four VMs (`vagrant` only the two Debian ones) with vagrant-libvirt,
 Debian 12 and 13 (1 vCPU, 1 GiB) and Ubuntu 24.04 and 26.04 (1 vCPU, 2 GiB), runs
@@ -352,13 +371,19 @@ prepare, converge, idempotence, then the role's `verification` entry point on al
 of them at once, and destroys them.
 
 ```sh
-make test-harden            # one scenario (molecule test -s harden)
+make test-harden-defaults   # one scenario (molecule test -s harden-defaults)
 make test                   # all of them, one VM at a time (molecule test --all)
 make destroy                # clean up after an interrupted run
 ```
 
 Scenarios run sequentially, so a test never uses more than one scenario's four
 VMs (4 vCPU, 6 GiB) at a time. Don't pass `--workers` above 1 on a small host.
+
+`harden-defaults` and `harden-full` run converge in check mode on the fresh hosts
+first (`check` before `converge`); their `prepare.yml` refreshes the apt cache.
+`harden-defaults` turns IPv6 off, so its hosts reboot, and also asks the running
+sshd which host keys it offers and which logins it allows. `harden-full` keeps
+IPv6 on, so the IPv6 sysctls and ufw rules are tested and nothing reboots.
 
 `files` copies plain and vault-encrypted fixtures and checks their contents. The
 vault password in `extensions/molecule/fixtures/` is a throwaway test secret,

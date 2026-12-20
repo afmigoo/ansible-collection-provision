@@ -1,34 +1,30 @@
 ---
-# Workaround for dev-sec/ansible-collection-hardening#941 (fix in PR #986, unreleased in 11.0.0): on Ubuntu
-# 24.04+ ssh_hardening masks ssh.socket and removes these files, but starts ssh.service without a
-# daemon-reload, so systemd still has it requiring the masked socket and sshd never comes back.
-# Removing them and reloading first makes those devsec tasks no-ops. Drop this once the fix is released.
-- name: Remove the ssh socket-activation links before devsec does
+- name: Ensure sshd_config.d exists
   ansible.builtin.file:
-    path: "{{ __harden_socket_file }}"
-    state: absent
-  loop:
-    - /etc/systemd/system/ssh.service.d/00-socket.conf
-    - /etc/systemd/system/ssh.service.requires/ssh.socket
-    - /etc/systemd/system/sockets.target.wants/ssh.socket
-  loop_control:
-    loop_var: __harden_socket_file
-  register: __harden_socket_links
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
-# Must happen before devsec runs, a handler would be too late
-- name: Reload systemd so ssh.service no longer requires ssh.socket  # noqa: no-handler
-  ansible.builtin.systemd_service:
-    daemon_reload: true
-  when: __harden_socket_links is changed
+# The stock sshd_config starts with this line; the drop-in only wins when it comes before every other directive
+- name: Include sshd_config.d first
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    line: Include /etc/ssh/sshd_config.d/*.conf
+    insertbefore: BOF
+    validate: sshd -t -f %s
+  notify: Reload sshd
 
-- name: Apply devsec SSH hardening
-  ansible.builtin.include_role:
-    name: devsec.hardening.ssh_hardening
-    apply:
-      tags: [harden, harden_ssh]
-  vars:
-    network_ipv6_enable: "{{ not (harden_enable_ipv6_disable | bool) }}"
-    sftp_enabled: "{{ harden_ssh_sftp_enabled }}"
-    ssh_client_password_login: "{{ harden_ssh_password_login }}"
-    ssh_server_password_login: "{{ harden_ssh_password_login }}"
-    ssh_permit_root_login: "{{ harden_ssh_permit_root_login }}"
+# Validated on its own as a whole config, which also catches a missing Ed25519 host key before sshd would refuse to
+# start; the reload checks the combined config again before it signals sshd
+- name: Write the sshd drop-in
+  ansible.builtin.template:
+    src: etc/ssh/sshd_config.d/00-harden.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-harden.conf
+    owner: root
+    group: root
+    mode: "0644"
+    lstrip_blocks: true
+    validate: sshd -t -f %s
+  notify: Reload sshd

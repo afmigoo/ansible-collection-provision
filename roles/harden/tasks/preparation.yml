@@ -25,3 +25,31 @@
     loop_var: __harden_rule
     label: "{{ __harden_rule.port }}"
   when: harden_enable_ufw | bool
+
+# sshd accepts only Ed25519 user keys after this role. The user Ansible logged in as (SUDO_USER under sudo) must have
+# one, or the next connection is refused
+- name: Check the login user's keys
+  when: harden_enable_ssh | bool
+  vars:
+    __harden_login_user: "{{ ansible_facts['env']['SUDO_USER'] | default(ansible_facts['user_id']) }}"
+  block:
+    - name: Look up the login user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ __harden_login_user }}"
+
+    - name: Read the login user's authorized keys
+      ansible.builtin.slurp:
+        src: "{{ ansible_facts['getent_passwd'][__harden_login_user][4] }}/.ssh/authorized_keys"
+      register: __harden_authorized_keys
+      failed_when: false
+
+    - name: Check that the login user has an Ed25519 key
+      ansible.builtin.assert:
+        that: >-
+          (__harden_authorized_keys.content | default('') | b64decode).splitlines()
+          | select('search', '(^|\s)(sk-)?ssh-ed25519(@openssh\.com)?(-cert-v01@openssh\.com)?\s') | list | length > 0
+        fail_msg: >-
+          {{ __harden_login_user }} has no Ed25519 key in ~/.ssh/authorized_keys, and sshd accepts no other key type
+          after this role. Add one (ssh-keygen -t ed25519) and log in with it, or set harden_enable_ssh: false.
+        quiet: true

@@ -40,7 +40,7 @@
     every `base_packages__<name>` are such dicts now (`base_packages__agent: {default: [fish]}`; plain lists no
     longer work), merged with the lists of the same key appended, and so is `podman_packages`. The roles refresh
     the apt cache or apk index through `package` with `update_cache`, on every run (the apt-only `cache_valid_time`
-    is gone): on the install task, and in `base` once before the upgrade.
+    is gone): on the install task, but in `base` once before the upgrade instead.
   - `base`: IPv6 off through extlinux's `default_kernel_opts` (a run fails when the edit can't take); the
     `Update GRUB` handler is now `Update the boot loader`. With `base_reboot`, a run on a host whose running
     kernel an upgrade replaced (`base_upgrade` or harden's nightly one) reboots right away, since its modules are

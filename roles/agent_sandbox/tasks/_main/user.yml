@@ -71,11 +71,10 @@
 # A root-owned profile.d snippet does that instead of an edit of the agent's own file, which root would write
 # through whatever link the agent put there
 - name: Put ~/.local/bin on the login PATH on Alpine
-  ansible.builtin.template:
-    src: etc/profile.d/local-bin.sh.j2
+  ansible.builtin.copy:
+    src: etc/profile.d/local-bin.sh
     dest: /etc/profile.d/local-bin.sh
     owner: root
     group: root
     mode: "0644"
-    lstrip_blocks: true
   when: ansible_facts['os_family'] == 'Alpine'

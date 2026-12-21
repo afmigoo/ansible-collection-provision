@@ -1,29 +1,18 @@
 ---
-# Root reads the file and the agent owns the path: a link to a root-only file would hand its content to the agent,
-# a FIFO would hang the run
-- name: Stat the Claude Code settings
-  ansible.builtin.stat:
-    path: "{{ claude_sandbox_home }}/.claude/settings.json"
-    follow: false
-  register: __claude_sandbox_settings_stat
-
-- name: Check that settings.json is a regular file
-  ansible.builtin.assert:
-    that: not __claude_sandbox_settings_stat.stat.exists or __claude_sandbox_settings_stat.stat.isreg
-    fail_msg: >-
-      {{ claude_sandbox_home }}/.claude/settings.json is no regular file (a symlink or another type); the role reads it
-      as root and won't follow it. Replace it with a file
-    quiet: true
-
+# Read as the agent, who owns the path: a link the agent put there yields only what the agent may read anyway, and
+# the timeout ends a read that a FIFO would block. A missing file counts as empty
 - name: Read the Claude Code settings
-  ansible.builtin.slurp:
-    src: "{{ claude_sandbox_home }}/.claude/settings.json"
+  ansible.builtin.command:
+    argv: [runuser, -u, "{{ claude_sandbox_user }}", --, timeout, "10", cat, "{{ claude_sandbox_home }}/.claude/settings.json"]
   register: __claude_sandbox_settings_file
-  failed_when: false
+  changed_when: false
+  failed_when: >-
+    __claude_sandbox_settings_file.rc != 0 and 'No such file' not in __claude_sandbox_settings_file.stderr
+  check_mode: false
 
 # Keeps the keys `claude plugin` writes; comparing parsed JSON ignores how claude formats the file. With
 # claude_sandbox_settings empty (only Alpine's ripgrep setting to add) every key of the file is kept.
-# No diff: the settings may hold API keys
+# copy replaces a link at the path instead of writing through it. No diff: the settings may hold API keys
 - name: Write the Claude Code settings
   ansible.builtin.copy:
     content: "{{ __claude_sandbox_new | to_nice_json(indent=2) }}\n"
@@ -34,8 +23,8 @@
   diff: false
   vars:
     __claude_sandbox_current: >-
-      {{ (__claude_sandbox_settings_file.content | b64decode | from_json)
-         if __claude_sandbox_settings_file.content is defined else {} }}
+      {{ (__claude_sandbox_settings_file.stdout | from_json)
+         if __claude_sandbox_settings_file.rc == 0 and __claude_sandbox_settings_file.stdout | trim | length > 0 else {} }}
     __claude_sandbox_kept: >-
       {{ __claude_sandbox_current | dict2items | selectattr('key', 'in', ['enabledPlugins', 'extraKnownMarketplaces'])
          | items2dict if claude_sandbox_settings | length > 0 else __claude_sandbox_current }}

@@ -24,7 +24,7 @@ base_packages:
     - tmux
 # Upgrade everything installed (a safe `apt upgrade`, `apk upgrade`)
 base_upgrade: false
-# Reboot when the kernel command line changed (needed for IPv6 to go away), and on Alpine right after an upgrade
+# Reboot when the kernel command line changed (needed for IPv6 to go away), and on Alpine on any run after an upgrade
 # replaced the running kernel (its modules are gone)
 base_reboot: true
 

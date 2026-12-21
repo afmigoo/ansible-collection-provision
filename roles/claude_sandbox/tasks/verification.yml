@@ -17,11 +17,14 @@
       failed_when: false
       check_mode: false
 
+    # As the agent, as in the settings task
     - name: Read the Claude Code settings
-      ansible.builtin.slurp:
-        src: "{{ claude_sandbox_home }}/.claude/settings.json"
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ claude_sandbox_user }}", --, timeout, "10", cat, "{{ claude_sandbox_home }}/.claude/settings.json"]
       register: __claude_sandbox_settings_file
+      changed_when: false
       failed_when: false
+      check_mode: false
       when: _claude_sandbox_settings | length > 0
 
     - name: Assert Claude Code
@@ -36,8 +39,9 @@
           env.USE_BUILTIN_RIPGREP)
       vars:
         __claude_sandbox_current: >-
-          {{ (__claude_sandbox_settings_file.content | b64decode | from_json)
-             if __claude_sandbox_settings_file.content is defined else {} }}
+          {{ (__claude_sandbox_settings_file.stdout | from_json)
+             if __claude_sandbox_settings_file.rc | default(1) == 0 and __claude_sandbox_settings_file.stdout | trim | length > 0
+             else {} }}
 
 # Re-runs the links in check mode: any change means a link is missing or points elsewhere. check_mode here doesn't set
 # ansible_check_mode, so a real file or directory at a link's path fails the link task

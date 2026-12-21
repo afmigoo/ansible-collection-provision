@@ -128,8 +128,8 @@ The role is a small baseline of its own, not a CIS benchmark:
 - **Automatic updates**: unattended-upgrades with the apt timers on, using the distro's origins
   (`/etc/apt/apt.conf.d/50unattended-upgrades`). On Alpine, `/etc/periodic/daily/apk-upgrade` runs
   `apk upgrade --update-cache` from crond every night, logged to syslog. Nothing reboots for a new kernel; on
-  Alpine, which keeps one kernel, the running kernel's modules are gone after one, so reboot soon (no module loads
-  until then).
+  Alpine, which keeps one kernel, the running kernel's modules are gone after one, so no module loads until a reboot
+  (base's next run reboots, with `base_reboot`).
 
 ### Alpine
 
@@ -139,8 +139,9 @@ Alpine 3.24 and 3.25 run every role but `vagrant`. What differs from Debian and 
   the next stable release, so on 3.24 those packages are no longer updated since 3.25 came out. `main` gets two
   years.
 - `base` turns IPv6 off through extlinux's `default_kernel_opts` (`/etc/update-extlinux.conf`, the installer's boot
-  loader); on a host that boots another way set `base_enable_ipv6_disable: false`. Alpine keeps one kernel, so after
-  `base_upgrade` replaced it base reboots right away (with `base_reboot`): the running kernel's modules are gone.
+  loader); on a host that boots another way set `base_enable_ipv6_disable: false`. Alpine keeps one kernel, so once
+  an upgrade (`base_upgrade` or harden's nightly one) replaced it, base's next run reboots right away (with
+  `base_reboot`), whatever `base_upgrade` is: the running kernel's modules are gone.
 - `harden` sets no DNS servers (there is no systemd-resolved), installs `procps-ng` and `kmod` (busybox's `sysctl`
   and `modprobe` don't read the drop-ins' globs and `install` lines) and enables crond for the daily upgrade.
 - `podman` enables the `cgroups` service at boot and loads `tun`, which rootless containers need. There is no

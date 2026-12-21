@@ -46,10 +46,12 @@
     or (claude_sandbox_version != 'latest' and claude_sandbox_version not in __claude_sandbox_version_check.stdout)
   changed_when: true
 
+# The agent owns the home: follow: false fails on a link at ~/.claude instead of chowning whatever it points to
 - name: Create the Claude Code config directory
   ansible.builtin.file:
     path: "{{ claude_sandbox_home }}/.claude"
     state: directory
+    follow: false
     owner: "{{ claude_sandbox_user }}"
     group: "{{ claude_sandbox_user }}"
     mode: "0755"

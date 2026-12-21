@@ -11,10 +11,10 @@
 
 - name: Assert the base packages are installed
   ansible.builtin.assert:
-    that: _base_missing | length == 0
-    fail_msg: "Missing packages: {{ _base_missing }}"
+    that: __base_missing | length == 0
+    fail_msg: "Missing packages: {{ __base_missing }}"
   vars:
-    _base_missing: "{{ _base_packages | difference(ansible_facts['packages'].keys()) }}"
+    __base_missing: "{{ _base_packages | difference(ansible_facts['packages'].keys()) }}"
   tags: [base, base_verify]
 
 - name: Check for IPv6 addresses

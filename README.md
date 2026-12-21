@@ -127,24 +127,28 @@ The role is a small baseline of its own, not a CIS benchmark:
   Ubuntu loses apport, which would reset `fs.suid_dumpable` at boot.
 - **Automatic updates**: unattended-upgrades with the apt timers on, using the distro's origins
   (`/etc/apt/apt.conf.d/50unattended-upgrades`). On Alpine, `/etc/periodic/daily/apk-upgrade` runs
-  `apk upgrade --update-cache` from crond every night, logged to syslog. Nothing reboots for a new kernel.
+  `apk upgrade --update-cache` from crond every night, logged to syslog. Nothing reboots for a new kernel; on
+  Alpine, which keeps one kernel, the running kernel's modules are gone after one, so reboot soon (no module loads
+  until then).
 
 ### Alpine
 
 Alpine 3.24 and 3.25 run every role but `vagrant`. What differs from Debian and Ubuntu:
 
-- Alpine's `community` repository, which has podman, ufw and shadow, gets fixes only until the next stable release,
-  so on 3.24 those packages are no longer updated since 3.25 came out. `main` gets two years.
+- Alpine's `community` repository, which has podman, podman-compose, ufw, shadow and ripgrep, gets fixes only until
+  the next stable release, so on 3.24 those packages are no longer updated since 3.25 came out. `main` gets two
+  years.
 - `base` turns IPv6 off through extlinux's `default_kernel_opts` (`/etc/update-extlinux.conf`, the installer's boot
-  loader); on a host that boots another way set `base_enable_ipv6_disable: false`.
+  loader); on a host that boots another way set `base_enable_ipv6_disable: false`. Alpine keeps one kernel, so after
+  `base_upgrade` replaced it base reboots right away (with `base_reboot`): the running kernel's modules are gone.
 - `harden` sets no DNS servers (there is no systemd-resolved), installs `procps-ng` and `kmod` (busybox's `sysctl`
   and `modprobe` don't read the drop-ins' globs and `install` lines) and enables crond for the daily upgrade.
 - `podman` enables the `cgroups` service at boot and loads `tun`, which rootless containers need. There is no
   lingering and no `user.slice`: `podman_linger` is skipped and `podman_user_slice_resources` must stay empty.
-- `agent_sandbox` installs bash (the default shell) and adds a block to the agent's `~/.profile` that puts
-  `~/.local/bin` on the PATH, which Alpine's empty `/etc/skel` doesn't.
+- `agent_sandbox` installs bash (the default shell) and runuser and adds a block to the agent's `~/.profile` (it
+  refuses a symlink there) that puts `~/.local/bin` on the PATH, which Alpine's empty `/etc/skel` doesn't.
 - `claude_sandbox` installs the musl build's libraries and ripgrep, with `USE_BUILTIN_RIPGREP=0` in `settings.json`;
-  `opencode_sandbox` installs the musl build.
+  `opencode_sandbox` installs the musl build. Both install runuser.
 
 The Molecule tests run on Alpine 3.24 only: there is no 3.25 Vagrant box yet.
 
@@ -413,7 +417,8 @@ The harden and podman scenarios run converge in check mode on the fresh hosts fi
 (`check` before `converge`); the base ones can't (empty apt lists on the Debian
 boxes until the role refreshes them). The base ones turn IPv6 off, so their hosts reboot;
 base refreshes the apt cache itself, while the harden ones' `prepare.yml` does it, and the apk index
-(in the playbooks base runs first). The harden scenarios' verify adds
+(in the playbooks base runs first); `podman-defaults`' `prepare.yml` refreshes the apt cache for the dry run, since
+check mode doesn't run the role's own refresh, and creates the rootless users. The harden scenarios' verify adds
 `harden-defaults/tasks/verify_checks.yml`: the running sysctls, modprobe, apt's
 unattended-upgrades switch or run-parts' list of daily scripts, sshd's sftp subsystem and the login methods the
 running sshd allows. `podman-full` sets `user.slice` resources and leaves out Alpine, which has no systemd.

@@ -15,8 +15,9 @@ opencode_sandbox_version: "1.18.11"
 opencode_sandbox_config: {}
 
 # Private, not meant to be overridden: packages by OS family. On Alpine GNU tar for the unarchive module (busybox's
-# lacks options it uses) and the musl build's libgcc and libstdc++; Debian has what it needs
+# lacks options it uses), runuser for the verification and the musl build's libgcc and libstdc++; Debian has what it
+# needs
 _opencode_sandbox_packages:
   default: []
   Debian: []
-  Alpine: [tar, libgcc, libstdc++]
+  Alpine: [tar, runuser, libgcc, libstdc++]

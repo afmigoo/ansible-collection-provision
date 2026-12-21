@@ -20,7 +20,7 @@
   register: __podman_install
 
 # Without systemd, OpenRC's cgroups service mounts the cgroup v2 hierarchy podman needs, and rootless networking
-# (pasta) needs /dev/net/tun
+# (pasta) needs /dev/net/tun. In check mode on a host without podman the cgroups service isn't installed yet
 - name: Prepare Alpine for rootless containers
   when:
     - ansible_facts['os_family'] == 'Alpine'

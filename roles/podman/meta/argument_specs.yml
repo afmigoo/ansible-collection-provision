@@ -92,7 +92,7 @@ argument_specs:
     description:
       - Runs podman info as each rootless user and, with podman_verify_image, a throwaway container.
       - Checks the user.slice resources and that each rootless user's systemd manager has the memory,
-        cpu and pids controllers.
+        cpu and pids controllers; both are skipped without systemd (Alpine).
     author: afmigoo
     options:
       podman_verify_image:

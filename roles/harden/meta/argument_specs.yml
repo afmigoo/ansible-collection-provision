@@ -135,7 +135,9 @@ argument_specs:
             upgrade daily, with the origins of /etc/apt/apt.conf.d/50unattended-upgrades.
           - Alpine, a daily /etc/periodic/daily/apk-upgrade script (run by crond, which the role enables) runs
             C(apk upgrade --update-cache) for every installed package.
-          - Nothing reboots for a kernel update, and nothing restarts a service for its own update.
+          - Nothing reboots for a kernel update, and nothing restarts a service for its own update. On Alpine, which
+            keeps one kernel, a kernel update removes the running kernel's modules, so no module loads (a new
+            firewall rule's netfilter module, tun) until you reboot.
   verification:
     short_description: Verify the hardening
     description:

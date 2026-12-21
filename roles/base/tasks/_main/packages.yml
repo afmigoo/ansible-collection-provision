@@ -25,6 +25,24 @@
   when:
     - base_upgrade | bool
     - ansible_facts['os_family'] == 'Alpine'
+  register: __base_apk_upgrade
+
+# Alpine keeps one kernel: upgrading it removes the running kernel's modules, so nothing can load a module (ufw's
+# netfilter, podman's tun) until a reboot. A plain task, not the end-of-play handler, since later roles need modules
+- name: Look for the running kernel's modules after the apk upgrade  # noqa: no-handler
+  ansible.builtin.stat:
+    path: /lib/modules/{{ ansible_facts['kernel'] }}
+  register: __base_modules
+  when: __base_apk_upgrade is changed
+
+- name: Reboot into the upgraded kernel
+  ansible.builtin.reboot:
+    msg: Reboot into the upgraded kernel, the running one's modules are gone
+  when:
+    - __base_apk_upgrade is changed
+    - not ansible_check_mode
+    - base_reboot | bool
+    - not __base_modules.stat.exists
 
 # The default and the host's OS family lists of base_packages and every base_packages__<name> dict
 - name: Install base packages

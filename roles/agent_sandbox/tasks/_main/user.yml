@@ -67,8 +67,25 @@
   loop_control:
     loop_var: __agent_sandbox_dir
 
-# Alpine's /etc/skel has no ~/.profile; this block does what Debian's stock one does for ~/.local/bin, and leaves the
-# rest of the file alone
+# Alpine's /etc/skel has no ~/.profile; the block below does what Debian's stock one does for ~/.local/bin, and
+# leaves the rest of the file alone. blockinfile, run as root, writes through a symlink, and the agent owns the
+# path: a link to /etc/ssh/sshd_config would get the block appended there
+- name: Stat the agent's ~/.profile on Alpine
+  ansible.builtin.stat:
+    path: "{{ agent_sandbox_home }}/.profile"
+    follow: false
+  register: __agent_sandbox_profile
+  when: ansible_facts['os_family'] == 'Alpine'
+
+- name: Check that ~/.profile is no symlink
+  ansible.builtin.assert:
+    that: not __agent_sandbox_profile.stat.islnk | default(false)
+    fail_msg: >-
+      {{ agent_sandbox_home }}/.profile is a symlink (to {{ __agent_sandbox_profile.stat.lnk_target | default('') }});
+      the role edits it as root and won't write through a link. Replace it with a file
+    quiet: true
+  when: ansible_facts['os_family'] == 'Alpine'
+
 - name: Put ~/.local/bin on the login PATH on Alpine
   ansible.builtin.blockinfile:
     path: "{{ agent_sandbox_home }}/.profile"

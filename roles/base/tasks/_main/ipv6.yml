@@ -34,6 +34,29 @@
     - Update the boot loader
     - Reboot for kernel command line changes
 
+# The edit only takes a double-quoted default_kernel_opts line; without this, an unquoted or commented-out one would
+# leave the option out and reboot the host on every run
+- name: Read the extlinux settings
+  ansible.builtin.slurp:
+    src: /etc/update-extlinux.conf
+  register: __base_extlinux_conf
+  when:
+    - ansible_facts['os_family'] == 'Alpine'
+    - not ansible_check_mode
+
+- name: Check that extlinux's default_kernel_opts has ipv6.disable=1
+  ansible.builtin.assert:
+    that: >-
+      (__base_extlinux_conf.content | b64decode).splitlines() | select('match', 'default_kernel_opts=')
+      | select('search', 'ipv6.disable=1') | list | length > 0
+    fail_msg: >-
+      /etc/update-extlinux.conf has no double-quoted default_kernel_opts line the role could add ipv6.disable=1 to;
+      write it as default_kernel_opts="..." or set base_enable_ipv6_disable to false
+    quiet: true
+  when:
+    - ansible_facts['os_family'] == 'Alpine'
+    - not ansible_check_mode
+
 # Also catches a run that changed the command line but failed before its handlers ran
 - name: Read the running kernel command line
   ansible.builtin.slurp:

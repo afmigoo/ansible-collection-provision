@@ -24,11 +24,12 @@ claude_sandbox_marketplaces: []
 claude_sandbox_plugins: []
 
 # Private, not meant to be overridden: curl for the install script, on every host and by OS family. On Alpine also
-# bash, which runs the script, and the musl build's libgcc, libstdc++ and ripgrep (USE_BUILTIN_RIPGREP=0 below)
+# bash, which runs the script, runuser (Debian always has it), and the musl build's libgcc, libstdc++ and ripgrep
+# (USE_BUILTIN_RIPGREP=0 below)
 _claude_sandbox_packages:
   default: [curl]
   Debian: []
-  Alpine: [bash, libgcc, libstdc++, ripgrep]
+  Alpine: [bash, runuser, libgcc, libstdc++, ripgrep]
 # Private: claude_sandbox_settings plus what the host needs. Claude Code's bundled ripgrep
 # doesn't run on musl, so on Alpine it uses the distro's (its setup docs)
 _claude_sandbox_settings: >-

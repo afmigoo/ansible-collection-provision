@@ -66,7 +66,10 @@ argument_specs:
       base_reboot:
         type: bool
         default: true
-        description: Reboot when the kernel command line changed or the running kernel still has IPv6.
+        description:
+          - Reboot when the kernel command line changed or the running kernel still has IPv6.
+          - On Alpine also right after an apk upgrade that replaced the running kernel, whose modules are gone then;
+            without the reboot no module loads (ufw, podman) until the next one.
   verification:
     short_description: Verify the base setup
     description:

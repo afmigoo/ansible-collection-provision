@@ -7,7 +7,7 @@ argument_specs:
         and the shared agent context in ~/.agents (AGENTS.md, skills/, commands/). Installs no agent;
         afmigoo.provision.claude_sandbox and afmigoo.provision.opencode_sandbox do, and link the shared context.
       - Adds the agent to no groups; give it sudo or other groups yourself if it should have them.
-      - Installs only the packages it needs itself; add tools with a base_packages__<name> list
+      - Installs only the packages it needs itself; add tools with a base_packages__<name> dict
         (afmigoo.provision.base), e.g. base_packages__agent.
       - The git SSH key is generated on the host when missing and never leaves it; its public key is printed at the
         end, to be added to git hosts by hand.
@@ -47,7 +47,9 @@ argument_specs:
         default: /bin/bash
         description:
           - Login shell of the agent; it must exist on the host (e.g. fish in base_packages__agent for /usr/bin/fish).
-          - ~/.local/bin is put on the PATH of bash (by the stock ~/.profile) and fish (a conf.d snippet).
+          - ~/.local/bin is put on the PATH of bash (by the stock ~/.profile; on Alpine, which has none, by
+            /etc/profile.d/local-bin.sh, which the role writes) and fish (a conf.d snippet). The role installs bash on
+            Alpine.
       agent_sandbox_skills:
         type: list
         elements: dict

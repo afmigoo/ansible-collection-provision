@@ -1,10 +1,11 @@
 ---
 argument_specs:
   main:
-    short_description: Base setup of a Debian or Ubuntu box
+    short_description: Base setup of a Debian, Ubuntu or Alpine box
     description:
       - Waits for the host, installs base packages and disables IPv6 on the kernel command line.
-      - The first run reboots the host when the kernel command line changes.
+      - The first run reboots the host when the kernel command line changes, and on Alpine any run does when an
+        upgrade, whether base_upgrade or another, replaced the running kernel (its modules are gone then).
     author: afmigoo
     options:
       base_enable:
@@ -22,33 +23,55 @@ argument_specs:
       base_enable_packages:
         type: bool
         default: true
-        description: Update the apt cache, install and upgrade packages.
+        description: Install and upgrade packages (apt or apk).
       base_enable_ipv6_disable:
         type: bool
         default: true
-        description: Add ipv6.disable=1 to the kernel command line via a GRUB drop-in.
+        description:
+          - Add ipv6.disable=1 to the kernel command line, via a GRUB drop-in (Debian, Ubuntu) or extlinux's
+            default_kernel_opts (Alpine; other Alpine boot loaders fail the run).
       base_wait_timeout:
         type: int
         default: 300
         description: Seconds to wait for the connection.
       base_packages:
-        type: list
-        elements: str
-        default: [curl, wget, htop, tmux]
+        type: dict
+        default:
+          default: [curl, wget, htop, tmux]
         description: &base_packages_description
-          - Packages to install.
-          - Every variable named C(base_packages__<name>) (a list of package names, e.g. C(base_packages__agent) set to
-            C([fish])) is installed too, so roles and inventory groups can add packages without restating this list.
-            The lists are merged with the community.general.merge_variables lookup, in name order (base_packages first,
-            then the base_packages__* variables sorted by name).
+          - Packages to install, by OS family. The C(default) list goes on every host, the list named after the
+            host's OS family in lower case (C(debian), which covers Ubuntu, or C(alpine)) only there, for packages
+            named differently.
+          - Every variable named C(base_packages__<name>) (a dict like this one, e.g. C(base_packages__agent) with
+            C(default) set to C([fish])) is installed too, so roles and inventory groups can add packages without
+            restating these. The dicts are merged with the community.general.merge_variables lookup, in name order
+            (base_packages first, then the base_packages__* variables sorted by name), appending the lists of the
+            same key.
+        options: &base_packages_options
+          default:
+            type: list
+            elements: str
+            description: Packages for every host.
+          debian:
+            type: list
+            elements: str
+            description: Packages for Debian and Ubuntu hosts only.
+          alpine:
+            type: list
+            elements: str
+            description: Packages for Alpine hosts only.
       base_upgrade:
         type: bool
         default: false
-        description: Upgrade all installed packages (apt safe upgrade).
+        description: Upgrade all installed packages (apt safe upgrade, apk upgrade).
       base_reboot:
         type: bool
         default: true
-        description: Reboot when the GRUB drop-in changed or the running kernel still has IPv6.
+        description:
+          - Reboot when the kernel command line changed or the running kernel still has IPv6.
+          - On Alpine also right away on any run after an upgrade (base_upgrade or harden's nightly one) replaced the
+            running kernel, whose modules are gone then; without the reboot no module loads (ufw, podman) until the
+            next one.
   verification:
     short_description: Verify the base setup
     description:
@@ -60,7 +83,8 @@ argument_specs:
         default: true
         description: Expect no IPv6 addresses.
       base_packages:
-        type: list
-        elements: str
-        default: [curl, wget, htop, tmux]
+        type: dict
+        default:
+          default: [curl, wget, htop, tmux]
         description: *base_packages_description
+        options: *base_packages_options

@@ -1,17 +1,10 @@
 ---
-# Only what this role itself uses; more tools go in a base_packages__<name> list (afmigoo.provision.base)
+# Only what this role itself uses; more tools go in a base_packages__<name> dict (afmigoo.provision.base)
 - name: Install the agent sandbox packages
-  ansible.builtin.apt:
-    name:
-      - git
-      - ca-certificates
-      # ssh-keygen, which generates the agent's git SSH key
-      - openssh-client
-      # mirrors git skills into ~/.agents/skills
-      - rsync
+  ansible.builtin.package:
+    name: "{{ _agent_sandbox_packages['default'] + _agent_sandbox_packages[ansible_facts['os_family'] | lower] }}"
     state: present
     update_cache: true
-    cache_valid_time: 3600
 
 - name: Stat the agent shell
   ansible.builtin.stat:
@@ -24,7 +17,7 @@
     that: __agent_sandbox_shell_stat.stat.exists or ansible_check_mode
     fail_msg: >-
       agent_sandbox_shell {{ agent_sandbox_shell }} doesn't exist; install its package first, e.g. with
-      base_packages__agent: [{{ agent_sandbox_shell | basename }}] (afmigoo.provision.base)
+      base_packages__agent: {default: [{{ agent_sandbox_shell | basename }}]} (afmigoo.provision.base)
     quiet: true
 
 # No groups are managed: a new user gets no supplementary groups, and other roles (e.g. vagrant) may add groups such
@@ -46,7 +39,7 @@
     group: "{{ agent_sandbox_user }}"
     mode: "0700"
 
-# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login.
+# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login (Alpine: the snippet below).
 # ~/.agents: claude_sandbox and opencode_sandbox check for it
 - name: Create the agent's base directories
   ansible.builtin.file:
@@ -61,3 +54,15 @@
     - .agents
   loop_control:
     loop_var: __agent_sandbox_dir
+
+# Alpine's /etc/skel has no ~/.profile, whose stock Debian version puts ~/.local/bin on the PATH when it exists.
+# A root-owned profile.d snippet does that instead of an edit of the agent's own file, which root would write
+# through whatever link the agent put there
+- name: Put ~/.local/bin on the login PATH on Alpine
+  ansible.builtin.copy:
+    src: etc/profile.d/local-bin.sh
+    dest: /etc/profile.d/local-bin.sh
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_facts['os_family'] == 'Alpine'

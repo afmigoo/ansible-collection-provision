@@ -1,11 +1,17 @@
 ---
-# harden installs ufw and unattended-upgrades without refreshing the apt cache; in the playbooks base runs first and
-# refreshes it
+# harden installs packages (ufw, unattended-upgrades; procps-ng and kmod on Alpine) without refreshing the package
+# index; in the playbooks base runs first and refreshes it
 - name: Prepare
   hosts: all
-  gather_facts: false
+  gather_facts: true
   become: true
   tasks:
     - name: Refresh the apt cache
       ansible.builtin.apt:
         update_cache: true
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Refresh the apk index
+      community.general.apk:
+        update_cache: true
+      when: ansible_facts['os_family'] == 'Alpine'

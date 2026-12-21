@@ -34,6 +34,37 @@
   on, options set); the harden ones dry-run converge first, and their verify also reads the running sysctls,
   modprobe, apt and the login methods the running sshd allows.
 
+- Alpine 3.24 and 3.25 support in every role but `vagrant` (see the README's Alpine section):
+  - Packages are installed with the `package` module from dicts of lists: `default` for every host, and `debian`
+    (also Ubuntu) or `alpine`, the OS family in lower case, for packages named differently. `base_packages` and
+    every `base_packages__<name>` are such dicts now (`base_packages__agent: {default: [fish]}`; plain lists no
+    longer work), merged with the lists of the same key appended, and so is `podman_packages`. The roles refresh
+    the apt cache or apk index through `package` with `update_cache`, on every run (the apt-only `cache_valid_time`
+    is gone): on the install task, but in `base` once before the upgrade instead.
+  - `base`: IPv6 off through extlinux's `default_kernel_opts` (a run fails when the edit can't take); the
+    `Update GRUB` handler is now `Update the boot loader`. With `base_reboot`, a run on a host whose running
+    kernel an upgrade replaced (`base_upgrade` or harden's nightly one) reboots right away, since its modules are
+    gone. Unknown keys in the
+    `base_packages` dicts fail the run.
+  - `harden`: ufw from the community repository and its OpenRC service; procps-ng and kmod for the sysctl and
+    modprobe drop-ins; automatic updates are a daily `/etc/periodic/daily/apk-upgrade` run by crond. No DNS servers
+    (no systemd-resolved). The sshd reload uses the service module (`sshd` on Alpine).
+  - `podman`: the `cgroups` service at boot and the `tun` module; no lingering, and `podman_user_slice_resources`
+    fails without systemd. `podman_packages` has `uidmap` under `debian` and `shadow` and `runuser` under
+    `alpine`.
+  - `agent_sandbox`: bash and runuser, and `~/.local/bin` on the login PATH through `/etc/profile.d/local-bin.sh`
+    (every user's, when the directory exists, as Debian's stock `~/.profile` has it). Its verification checks the
+    PATH of `<shell> --login`, since Alpine's bash doesn't read the profile files for the non-interactive login shell
+    `runuser -l -c` starts.
+  - `claude_sandbox`: runuser, libgcc, libstdc++ and ripgrep, with `env.USE_BUILTIN_RIPGREP` `"0"` in
+    `settings.json` unless `claude_sandbox_settings` sets it; with `claude_sandbox_settings` empty only that key is
+    added to the file. `opencode_sandbox`: the musl build, with GNU tar for unpacking it, and runuser.
+- `claude_sandbox` reads `~/.claude/settings.json` as the agent (with a timeout) instead of as root, and fails on a
+  symlink at `~/.claude` instead of following it as root.
+- Molecule: Alpine 3.24 (boxomatic's box) is a fifth platform in every scenario but `vagrant` and `podman-full`.
+  `podman` is tested by `podman-defaults` and `podman-full` (with `user.slice` resources, systemd platforms only),
+  both dry-running converge first.
+
 ## 0.6.0
 
 - Removed the `podman_lab` playbook.

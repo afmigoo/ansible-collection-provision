@@ -7,10 +7,21 @@
   failed_when: false
   check_mode: false
 
-# No `creates`, so an upgrade replaces the old binary
+- name: Install the packages opencode needs
+  ansible.builtin.package:
+    name: "{{ __opencode_sandbox_packages }}"
+    state: present
+    update_cache: true
+  vars:
+    __opencode_sandbox_packages: "{{ _opencode_sandbox_packages['default'] + _opencode_sandbox_packages[ansible_facts['os_family'] | lower] }}"
+  when: __opencode_sandbox_packages | length > 0
+
+# No `creates`, so an upgrade replaces the old binary. Alpine (musl) gets the musl build
 - name: Install the opencode binary
   ansible.builtin.unarchive:
-    src: "https://github.com/anomalyco/opencode/releases/download/v{{ opencode_sandbox_version }}/opencode-linux-x64.tar.gz"
+    src: >-
+      https://github.com/anomalyco/opencode/releases/download/v{{ opencode_sandbox_version }}/opencode-linux-x64{{
+      '-musl' if ansible_facts['os_family'] == 'Alpine' else '' }}.tar.gz
     dest: /usr/local/bin
     remote_src: true
     owner: root

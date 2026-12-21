@@ -1,4 +1,22 @@
 ---
+- name: Gather facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+
+- name: Check that the host is Debian or Alpine
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] in ['Debian', 'Alpine']
+    fail_msg: "afmigoo.provision.podman supports Debian, Ubuntu and Alpine only, got {{ ansible_facts['os_family'] }}"
+    quiet: true
+
+# user.slice is a systemd unit; Alpine's OpenRC has nothing that holds every user's containers
+- name: Check that slice resources come with systemd
+  ansible.builtin.assert:
+    that: ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: podman_user_slice_resources needs systemd, the host runs {{ ansible_facts['service_mgr'] }}; leave it empty
+    quiet: true
+  when: _podman_slices | selectattr('resources') | list | length > 0
+
 - name: Look up the users
   ansible.builtin.getent:
     database: passwd

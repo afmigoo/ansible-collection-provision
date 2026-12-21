@@ -6,10 +6,10 @@
 - name: Check the settings
   ansible.builtin.assert:
     that:
-      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['os_family'] in ['Debian', 'Alpine']
       - claude_sandbox_plugins | reject('search', '.@.') | list | length == 0
     fail_msg: >-
-      Needs Debian (got {{ ansible_facts['os_family'] }}) and plugins as plugin@marketplace (got
+      Needs Debian, Ubuntu or Alpine (got {{ ansible_facts['os_family'] }}) and plugins as plugin@marketplace (got
       {{ claude_sandbox_plugins | reject('search', '.@.') | list }})
     quiet: true
 

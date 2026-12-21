@@ -2,6 +2,10 @@
 # Test vars for the base-full scenario, loaded with vars_from: test-full; the role itself never loads them
 base_enable: true
 base_upgrade: true
-# Two additions merged into the default base_packages
-base_packages__test: [jq]
-base_packages__test_more: [tree]
+# Two additions merged into the default base_packages: one for every host, one named per OS family (dig's package)
+base_packages__test:
+  default: [jq]
+base_packages__test_more:
+  default: [tree]
+  debian: [bind9-dnsutils]
+  alpine: [bind-tools]

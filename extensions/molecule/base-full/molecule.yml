@@ -1,8 +1,9 @@
 ---
 # Tests the base role with every part on and its options set: converge and verify run it with
-# roles/base/vars/test-full.yml (vars_from: test-full): an upgrade and two base_packages__* lists, IPv6 off and the
-# reboot as in base-defaults. No check step: the Debian boxes ship with empty apt
+# roles/base/vars/test-full.yml (vars_from: test-full): an upgrade (on Alpine also a newer kernel, so the reboot
+# right after it), two base_packages__* dicts, one with Debian and Alpine lists, IPv6 off and the reboot as in
+# base-defaults. No check step: the Debian boxes ship with empty apt
 # lists, which only the role's own cache refresh fills, so a dry run can't find the packages. No prepare.yml: the
-# role refreshes the apt cache itself.
+# role refreshes the apt cache and apk index itself.
 provisioner:
   name: ansible

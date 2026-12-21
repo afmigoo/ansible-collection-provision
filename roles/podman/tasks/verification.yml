@@ -2,6 +2,10 @@
 - name: Probe podman
   tags: [podman, podman_verify]
   block:
+    - name: Gather facts
+      ansible.builtin.setup:
+        gather_subset: [min]
+
     - name: Look up the users
       ansible.builtin.getent:
         database: passwd
@@ -174,7 +178,9 @@
         loop_var: __podman_user
       register: __podman_controllers
       failed_when: false
-      when: podman_linger | bool
+      when:
+        - podman_linger | bool
+        - ansible_facts['service_mgr'] == 'systemd'
 
     - name: Assert the user managers can limit memory, CPU and tasks
       ansible.builtin.assert:
@@ -189,7 +195,9 @@
       loop_control:
         loop_var: __podman_result
         label: "{{ __podman_result.__podman_user }}"
-      when: podman_linger | bool
+      when:
+        - podman_linger | bool
+        - ansible_facts['service_mgr'] == 'systemd'
 
     # An empty XDG_RUNTIME_DIR makes podman use the user's own (/run/user/<uid>) instead of one inherited from root
     - name: Run podman info as each rootless user

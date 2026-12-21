@@ -3,7 +3,7 @@
 # roles/harden/vars/test-full.yml (vars_from: test-full): other DNS servers, two harden_sysctl__* dicts (a glob
 # among them), another module list, ssh settings and extra ufw ports. check runs converge dry on the fresh hosts
 # first. verify runs the verification with these vars, then harden-defaults' tasks/verify_checks.yml.
-# prepare.yml is harden-defaults' (refreshes the apt cache).
+# prepare.yml is harden-defaults' (refreshes the apt cache or apk index).
 provisioner:
   name: ansible
   playbooks:

@@ -1,10 +1,9 @@
 ---
-- name: Install curl for the install script
-  ansible.builtin.apt:
-    name: curl
+- name: Install the packages for the install script and claude
+  ansible.builtin.package:
+    name: "{{ _claude_sandbox_packages['default'] + _claude_sandbox_packages[ansible_facts['os_family'] | lower] }}"
     state: present
     update_cache: true
-    cache_valid_time: 3600
 
 - name: Check the installed claude version
   ansible.builtin.command:
@@ -35,10 +34,12 @@
     or (claude_sandbox_version != 'latest' and claude_sandbox_version not in __claude_sandbox_version_check.stdout)
   changed_when: true
 
+# The agent owns the home: follow: false fails on a link at ~/.claude instead of chowning whatever it points to
 - name: Create the Claude Code config directory
   ansible.builtin.file:
     path: "{{ claude_sandbox_home }}/.claude"
     state: directory
+    follow: false
     owner: "{{ claude_sandbox_user }}"
     group: "{{ claude_sandbox_user }}"
     mode: "0755"

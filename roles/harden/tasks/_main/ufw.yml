@@ -1,6 +1,7 @@
 ---
+# In Alpine's community repository
 - name: Install ufw
-  ansible.builtin.apt:
+  ansible.builtin.package:
     name: ufw
     state: present
   register: __harden_ufw_install
@@ -57,8 +58,10 @@
         state: enabled
         policy: deny
 
-    # `ufw enable` only sets ENABLED=yes; the unit that loads the rules at boot is disabled on some images
+    # `ufw enable` only sets ENABLED=yes; the unit that loads the rules at boot is disabled on some images, and OpenRC
+    # has the service in no runlevel and counts it stopped while the rules are loaded
     - name: Load the ufw rules at boot
-      ansible.builtin.systemd_service:
-        name: ufw.service
+      ansible.builtin.service:
+        name: ufw
         enabled: true
+        state: "{{ 'started' if ansible_facts['os_family'] == 'Alpine' else omit }}"

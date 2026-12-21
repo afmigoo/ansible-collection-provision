@@ -1,16 +1,80 @@
 ---
-- name: Update the apt cache
-  ansible.builtin.apt:
+# Before the upgrade; apk reports a refresh alone as a change, and it installs nothing
+- name: Update the package cache
+  ansible.builtin.package:
     update_cache: true
-    cache_valid_time: 3600
+  changed_when: false
 
-- name: Upgrade installed packages
+- name: Upgrade installed packages with apt
   ansible.builtin.apt:
     upgrade: safe
-  when: base_upgrade | bool
+  when:
+    - base_upgrade | bool
+    - ansible_facts['os_family'] == 'Debian'
 
-# base_packages plus every base_packages__<name> list
+- name: Upgrade installed packages with apk
+  community.general.apk:
+    upgrade: true
+  when:
+    - base_upgrade | bool
+    - ansible_facts['os_family'] == 'Alpine'
+
+# Alpine keeps one kernel of each flavour (virt, lts): an upgrade of it, by this run or harden's nightly apk upgrade,
+# removes the running kernel's modules, so nothing can load a module (ufw's netfilter, podman's tun) until a reboot.
+# Plain tasks, not the end-of-play handler, since later roles need modules. A host that boots some other kernel (a
+# container, a provider's kernel) has no modules of the running flavour here and is left alone
+- name: Look for the kernel modules
+  ansible.builtin.stat:
+    path: /lib/modules
+  register: __base_modules_dir
+  when: ansible_facts['os_family'] == 'Alpine'
+
+- name: List the installed kernels' modules
+  ansible.builtin.find:
+    paths: /lib/modules
+    patterns: modules.dep
+    recurse: true
+    depth: 2
+  register: __base_modules
+  when:
+    - ansible_facts['os_family'] == 'Alpine'
+    - __base_modules_dir.stat.isdir | default(false)
+
+- name: Note the kernels that have modules
+  ansible.builtin.set_fact:
+    _base_kernels_with_modules: >-
+      {{ __base_modules.files | default([]) | map(attribute='path') | map('dirname') | map('basename') | list }}
+  when: ansible_facts['os_family'] == 'Alpine'
+
+- name: Reboot into the upgraded kernel
+  ansible.builtin.reboot:
+    msg: Reboot into the upgraded kernel, the running one's modules are gone
+  register: __base_kernel_reboot
+  when:
+    - ansible_facts['os_family'] == 'Alpine'
+    - not ansible_check_mode
+    - base_reboot | bool
+    - ansible_facts['kernel'] not in _base_kernels_with_modules
+    - _base_kernels_with_modules | select('search', '-' ~ ansible_facts['kernel'].split('-')[-1] ~ '$') | list | length > 0
+
+- name: Read the kernel running after the reboot  # noqa: no-handler
+  ansible.builtin.command: uname -r
+  register: __base_new_kernel
+  changed_when: false
+  when: __base_kernel_reboot is changed
+
+# Otherwise every run would reboot again
+- name: Check that the host booted a kernel with modules  # noqa: no-handler
+  ansible.builtin.assert:
+    that: __base_new_kernel.stdout in _base_kernels_with_modules
+    fail_msg: >-
+      After the reboot the host runs kernel {{ __base_new_kernel.stdout }}, which has no modules in /lib/modules
+      (installed: {{ _base_kernels_with_modules }}); check the boot loader
+    quiet: true
+  when: __base_kernel_reboot is changed
+
+# The default and the host's OS family lists of base_packages and every base_packages__<name> dict
 - name: Install base packages
-  ansible.builtin.apt:
-    name: "{{ lookup('community.general.merge_variables', '^base_packages(__.+)?$', pattern_type='regex') }}"
+  ansible.builtin.package:
+    name: "{{ _base_packages }}"
     state: present

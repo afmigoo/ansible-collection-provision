@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.1
 
 - `harden` no longer uses `devsec.hardening`, which is dropped as a dependency. The role sets a smaller baseline of
   its own; reprovision hosts the devsec roles hardened, since their files (PAM, `login.defs`, limits,

@@ -7,5 +7,5 @@ base_packages__test:
   default: [jq]
 base_packages__test_more:
   default: [tree]
-  Debian: [bind9-dnsutils]
-  Alpine: [bind-tools]
+  debian: [bind9-dnsutils]
+  alpine: [bind-tools]

@@ -38,5 +38,5 @@ agent_sandbox_files: []
 # always has, bash (the default agent_sandbox_shell) and runuser
 _agent_sandbox_packages:
   default: [git, ca-certificates, rsync]
-  Debian: [openssh-client]
-  Alpine: [openssh-client-default, openssh-keygen, bash, runuser]
+  debian: [openssh-client]
+  alpine: [openssh-client-default, openssh-keygen, bash, runuser]

@@ -28,8 +28,8 @@ claude_sandbox_plugins: []
 # (USE_BUILTIN_RIPGREP=0 below)
 _claude_sandbox_packages:
   default: [curl]
-  Debian: []
-  Alpine: [bash, runuser, libgcc, libstdc++, ripgrep]
+  debian: []
+  alpine: [bash, runuser, libgcc, libstdc++, ripgrep]
 # Private: claude_sandbox_settings plus what the host needs. Claude Code's bundled ripgrep
 # doesn't run on musl, so on Alpine it uses the distro's (its setup docs)
 _claude_sandbox_settings: >-

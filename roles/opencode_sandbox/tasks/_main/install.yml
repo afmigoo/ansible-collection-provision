@@ -7,19 +7,13 @@
   failed_when: false
   check_mode: false
 
-# The apk module reports a refresh alone as a change; it installs nothing
-- name: Update the apk index
-  community.general.apk:
-    update_cache: true
-  changed_when: false
-  when: ansible_facts['os_family'] == 'Alpine'
-
 - name: Install the packages opencode needs
   ansible.builtin.package:
     name: "{{ __opencode_sandbox_packages }}"
     state: present
+    update_cache: true
   vars:
-    __opencode_sandbox_packages: "{{ _opencode_sandbox_packages['default'] + _opencode_sandbox_packages[ansible_facts['os_family']] }}"
+    __opencode_sandbox_packages: "{{ _opencode_sandbox_packages['default'] + _opencode_sandbox_packages[ansible_facts['os_family'] | lower] }}"
   when: __opencode_sandbox_packages | length > 0
 
 # No `creates`, so an upgrade replaces the old binary. Alpine (musl) gets the musl build

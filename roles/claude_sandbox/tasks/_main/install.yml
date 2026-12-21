@@ -1,21 +1,9 @@
 ---
-- name: Update the apt cache
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when: ansible_facts['os_family'] == 'Debian'
-
-# The apk module reports a refresh alone as a change; it installs nothing
-- name: Update the apk index
-  community.general.apk:
-    update_cache: true
-  changed_when: false
-  when: ansible_facts['os_family'] == 'Alpine'
-
 - name: Install the packages for the install script and claude
   ansible.builtin.package:
-    name: "{{ _claude_sandbox_packages['default'] + _claude_sandbox_packages[ansible_facts['os_family']] }}"
+    name: "{{ _claude_sandbox_packages['default'] + _claude_sandbox_packages[ansible_facts['os_family'] | lower] }}"
     state: present
+    update_cache: true
 
 - name: Check the installed claude version
   ansible.builtin.command:

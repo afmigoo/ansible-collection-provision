@@ -4,13 +4,13 @@ podman_enable: false
 
 podman_enable_rootless: true
 
-# Packages to install: "default" on every host, plus the list named after the host's OS family (Debian, also for
-# Ubuntu, or Alpine): newuidmap and newgidmap (Debian's uidmap; on Alpine a podman dependency), usermod --add-subuids
-# (Alpine's shadow) and runuser for the verification
+# Packages to install: "default" on every host, plus the list named after the host's OS family in lower case (debian,
+# also for Ubuntu, or alpine): newuidmap and newgidmap (Debian's uidmap; on Alpine a podman dependency), usermod
+# --add-subuids (Alpine's shadow) and runuser for the verification
 podman_packages:
   default: [podman, podman-compose]
-  Debian: [uidmap]
-  Alpine: [shadow, runuser]
+  debian: [uidmap]
+  alpine: [shadow, runuser]
 
 # Existing users that run rootless podman
 podman_rootless_users: []

@@ -11,8 +11,8 @@ base_enable_ipv6_disable: true
 # wait_for_connection timeout in seconds (a fresh cloud server may still be booting)
 base_wait_timeout: 300
 
-# Packages to install: the "default" list on every host, plus the list named after the host's OS family (Debian,
-# also for Ubuntu, or Alpine) for packages named differently there. Every base_packages__<name> dict (e.g.
+# Packages to install: the "default" list on every host, plus the list named after the host's OS family in lower case
+# (debian, also for Ubuntu, or alpine) for packages named differently there. Every base_packages__<name> dict (e.g.
 # base_packages__agent: {default: [fish]}) is merged in, so other roles and inventory groups can add packages
 # without restating these: with community.general.merge_variables in name order, base_packages first, the lists of
 # the same key appended
@@ -33,4 +33,4 @@ _base_packages_merged: "{{ lookup('community.general.merge_variables', '^base_pa
 # Private: the packages for this host
 _base_packages: >-
   {{ _base_packages_merged['default'] | default([])
-     + _base_packages_merged[ansible_facts['os_family']] | default([]) }}
+     + _base_packages_merged[ansible_facts['os_family'] | lower] | default([]) }}

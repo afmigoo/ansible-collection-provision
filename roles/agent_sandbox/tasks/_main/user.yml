@@ -1,22 +1,10 @@
 ---
-- name: Update the apt cache
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when: ansible_facts['os_family'] == 'Debian'
-
-# The apk module reports a refresh alone as a change; it installs nothing
-- name: Update the apk index
-  community.general.apk:
-    update_cache: true
-  changed_when: false
-  when: ansible_facts['os_family'] == 'Alpine'
-
 # Only what this role itself uses; more tools go in a base_packages__<name> dict (afmigoo.provision.base)
 - name: Install the agent sandbox packages
   ansible.builtin.package:
-    name: "{{ _agent_sandbox_packages['default'] + _agent_sandbox_packages[ansible_facts['os_family']] }}"
+    name: "{{ _agent_sandbox_packages['default'] + _agent_sandbox_packages[ansible_facts['os_family'] | lower] }}"
     state: present
+    update_cache: true
 
 - name: Stat the agent shell
   ansible.builtin.stat:

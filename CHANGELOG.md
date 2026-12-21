@@ -35,11 +35,12 @@
   modprobe, apt and the login methods the running sshd allows.
 
 - Alpine 3.24 and 3.25 support in every role but `vagrant` (see the README's Alpine section):
-  - Packages are installed with the `package` module from dicts of lists: `default` for every host, and `Debian`
-    (also Ubuntu) or `Alpine` for packages named differently. `base_packages` and every `base_packages__<name>`
-    are such dicts now (`base_packages__agent: {default: [fish]}`; plain lists no longer work), merged with the lists
-    of the same key appended, and so is `podman_packages`. The roles refresh the apt cache or apk index first, as
-    before.
+  - Packages are installed with the `package` module from dicts of lists: `default` for every host, and `debian`
+    (also Ubuntu) or `alpine`, the OS family in lower case, for packages named differently. `base_packages` and
+    every `base_packages__<name>` are such dicts now (`base_packages__agent: {default: [fish]}`; plain lists no
+    longer work), merged with the lists of the same key appended, and so is `podman_packages`. The install task
+    refreshes the apt cache or apk index itself (`update_cache`), on every run: the apt-only `cache_valid_time` is
+    gone.
   - `base`: IPv6 off through extlinux's `default_kernel_opts` (a run fails when the edit can't take); the
     `Update GRUB` handler is now `Update the boot loader`. With `base_reboot`, a run on a host whose running
     kernel an upgrade replaced (`base_upgrade` or harden's nightly one) reboots right away, since its modules are

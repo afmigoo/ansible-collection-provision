@@ -9,13 +9,13 @@
     fail_msg: "afmigoo.provision.base supports Debian, Ubuntu and Alpine only, got {{ ansible_facts['os_family'] }}"
     quiet: true
 
-# The argument spec can't check the base_packages__<name> dicts; a key like Ubuntu or debian would be skipped quietly
+# The argument spec can't check the base_packages__<name> dicts; a key like ubuntu or Debian would be skipped quietly
 - name: Check the keys of the base_packages dicts
   ansible.builtin.assert:
-    that: _base_packages_merged.keys() | difference(['default', 'Debian', 'Alpine']) | length == 0
+    that: _base_packages_merged.keys() | difference(['default', 'debian', 'alpine']) | length == 0
     fail_msg: >-
-      base_packages and base_packages__<name> take the keys default, Debian (also for Ubuntu) and Alpine, got
-      {{ _base_packages_merged.keys() | difference(['default', 'Debian', 'Alpine']) }}
+      base_packages and base_packages__<name> take the keys default, debian (also for Ubuntu) and alpine, got
+      {{ _base_packages_merged.keys() | difference(['default', 'debian', 'alpine']) }}
     quiet: true
   when: base_enable_packages | bool
 

@@ -1,22 +1,10 @@
 ---
-- name: Update the apt cache
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when: ansible_facts['os_family'] == 'Debian'
-
-# The apk module reports a refresh alone as a change; it installs nothing
-- name: Update the apk index
-  community.general.apk:
-    update_cache: true
-  changed_when: false
-  when: ansible_facts['os_family'] == 'Alpine'
-
 # podman is in Alpine's community repository
 - name: Install podman packages
   ansible.builtin.package:
-    name: "{{ podman_packages['default'] | default([]) + podman_packages[ansible_facts['os_family']] | default([]) }}"
+    name: "{{ podman_packages['default'] | default([]) + podman_packages[ansible_facts['os_family'] | lower] | default([]) }}"
     state: present
+    update_cache: true
 
 # Without systemd, OpenRC's cgroups service mounts the cgroup v2 hierarchy podman needs, and rootless networking
 # (pasta) needs /dev/net/tun

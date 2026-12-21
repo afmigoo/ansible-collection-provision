@@ -39,8 +39,8 @@ run puts the `files_list__<name>` lists on the host.
 # group_vars/agents.yml
 base_packages__agent:
   default: [fish, jq, ripgrep]
-  Debian: [bind9-dnsutils]
-  Alpine: [bind-tools]
+  debian: [bind9-dnsutils]
+  alpine: [bind-tools]
 files_list__agent:
   - content: "set -g mouse on\n"
     dest: /etc/tmux.conf
@@ -170,8 +170,8 @@ which the `*_from_scratch` playbooks install with base:
 ```yaml
 base_packages__agent:
   default: [fish, jq, ripgrep, make, pipx]
-  Debian: [gh, python3-venv]
-  Alpine: [github-cli]
+  debian: [gh, python3-venv]
+  alpine: [github-cli]
 ```
 
 The shared context in `~/.agents`: `AGENTS.md` defaults to a short note for the

@@ -19,5 +19,5 @@ opencode_sandbox_config: {}
 # needs
 _opencode_sandbox_packages:
   default: []
-  Debian: []
-  Alpine: [tar, runuser, libgcc, libstdc++]
+  debian: []
+  alpine: [tar, runuser, libgcc, libstdc++]

@@ -40,7 +40,7 @@ argument_specs:
           default: [curl, wget, htop, tmux]
         description: &base_packages_description
           - Packages to install, by OS family. The C(default) list goes on every host, the list named after the
-            host's OS family (C(Debian), which covers Ubuntu, or C(Alpine)) only there, for packages named
+            host's OS family in lower case (C(debian), which covers Ubuntu, or C(alpine)) only there, for packages named
             differently.
           - Every variable named C(base_packages__<name>) (a dict like this one, e.g. C(base_packages__agent) with
             C(default) set to C([fish])) is installed too, so roles and inventory groups can add packages without
@@ -52,11 +52,11 @@ argument_specs:
             type: list
             elements: str
             description: Packages for every host.
-          Debian:
+          debian:
             type: list
             elements: str
             description: Packages for Debian and Ubuntu hosts only.
-          Alpine:
+          alpine:
             type: list
             elements: str
             description: Packages for Alpine hosts only.

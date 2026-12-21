@@ -29,8 +29,8 @@ variable named `base_packages__<name>`, `harden_sysctl__<name>` or `files_list__
 vars) is added to them, so nobody has to restate the defaults. They are
 merged with `community.general.merge_variables` in name order: the plain
 variable first, then the `__<name>` ones sorted by name. `base_packages` is a dict of lists: `default` for every
-host, `Debian` (Debian and Ubuntu) or `Alpine` for packages named differently there; the lists of the same key are
-appended. Of `files_list` entries
+host, `debian` (Debian and Ubuntu) or `alpine`, the OS family in lower case, for packages named differently there;
+the lists of the same key are appended. Of `files_list` entries
 with the same `dest` the last one wins as a whole. `agent_sandbox` runs the files
 role with its own list and `files_list_merge: false`, so only the files role's own
 run puts the `files_list__<name>` lists on the host.

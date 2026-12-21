@@ -38,9 +38,9 @@
   - Packages are installed with the `package` module from dicts of lists: `default` for every host, and `debian`
     (also Ubuntu) or `alpine`, the OS family in lower case, for packages named differently. `base_packages` and
     every `base_packages__<name>` are such dicts now (`base_packages__agent: {default: [fish]}`; plain lists no
-    longer work), merged with the lists of the same key appended, and so is `podman_packages`. The install task
-    refreshes the apt cache or apk index itself (`update_cache`), on every run: the apt-only `cache_valid_time` is
-    gone.
+    longer work), merged with the lists of the same key appended, and so is `podman_packages`. The roles refresh
+    the apt cache or apk index through `package` with `update_cache`, on every run (the apt-only `cache_valid_time`
+    is gone): on the install task, and in `base` once before the upgrade.
   - `base`: IPv6 off through extlinux's `default_kernel_opts` (a run fails when the edit can't take); the
     `Update GRUB` handler is now `Update the boot loader`. With `base_reboot`, a run on a host whose running
     kernel an upgrade replaced (`base_upgrade` or harden's nightly one) reboots right away, since its modules are
@@ -50,8 +50,8 @@
     modprobe drop-ins; automatic updates are a daily `/etc/periodic/daily/apk-upgrade` run by crond. No DNS servers
     (no systemd-resolved). The sshd reload uses the service module (`sshd` on Alpine).
   - `podman`: the `cgroups` service at boot and the `tun` module; no lingering, and `podman_user_slice_resources`
-    fails without systemd. `podman_packages` has `uidmap` under `Debian` and `shadow` and `runuser` under
-    `Alpine`.
+    fails without systemd. `podman_packages` has `uidmap` under `debian` and `shadow` and `runuser` under
+    `alpine`.
   - `agent_sandbox`: bash and runuser, and `~/.local/bin` on the login PATH through `/etc/profile.d/local-bin.sh`
     (every user's, when the directory exists, as Debian's stock `~/.profile` has it). Its verification checks the
     PATH of `<shell> --login`, since Alpine's bash doesn't read the profile files for the non-interactive login shell

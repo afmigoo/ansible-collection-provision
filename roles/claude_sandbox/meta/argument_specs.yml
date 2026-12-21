@@ -42,7 +42,7 @@ argument_specs:
         description:
           - Content of ~/.claude/settings.json; empty leaves the file alone (on Alpine, only adds the key below).
           - The enabledPlugins and extraKnownMarketplaces keys that `claude plugin` writes are kept from the file and
-            merged with the ones set here. Other keys added on the host are removed.
+            merged with the ones set here. Other keys added on the host are removed (unless this is empty).
           - On Alpine, env.USE_BUILTIN_RIPGREP defaults to "0", since Claude Code's bundled ripgrep doesn't run on
             musl; it uses the distro's, which the role installs.
       claude_sandbox_marketplaces:

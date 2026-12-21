@@ -11,7 +11,7 @@ claude_sandbox_home: "{{ agent_sandbox_home | default('/home/' ~ claude_sandbox_
 # A release such as "2.1.280", or "latest", which installs the newest release once and never upgrades it
 claude_sandbox_version: "2.1.280"
 
-# ~/.claude/settings.json; empty leaves the file alone
+# ~/.claude/settings.json; empty leaves the file alone (on Alpine only env.USE_BUILTIN_RIPGREP is added to it)
 claude_sandbox_settings: {}
 
 # Plugin marketplaces and plugins, installed with `claude plugin` as the agent (user scope), e.g.

@@ -47,8 +47,9 @@ argument_specs:
         default: /bin/bash
         description:
           - Login shell of the agent; it must exist on the host (e.g. fish in base_packages__agent for /usr/bin/fish).
-          - ~/.local/bin is put on the PATH of bash (by the stock ~/.profile; on Alpine, which has none, by a block the
-            role adds to ~/.profile) and fish (a conf.d snippet). The role installs bash on Alpine.
+          - ~/.local/bin is put on the PATH of bash (by the stock ~/.profile; on Alpine, which has none, by
+            /etc/profile.d/local-bin.sh, which the role writes) and fish (a conf.d snippet). The role installs bash on
+            Alpine.
       agent_sandbox_skills:
         type: list
         elements: dict

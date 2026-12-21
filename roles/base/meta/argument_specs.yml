@@ -4,7 +4,8 @@ argument_specs:
     short_description: Base setup of a Debian, Ubuntu or Alpine box
     description:
       - Waits for the host, installs base packages and disables IPv6 on the kernel command line.
-      - The first run reboots the host when the kernel command line changes.
+      - The first run reboots the host when the kernel command line changes, and on Alpine any run does when an
+        upgrade replaced the running kernel (its modules are gone then).
     author: afmigoo
     options:
       base_enable:

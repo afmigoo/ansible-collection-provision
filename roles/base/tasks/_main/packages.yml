@@ -25,24 +25,46 @@
   when:
     - base_upgrade | bool
     - ansible_facts['os_family'] == 'Alpine'
-  register: __base_apk_upgrade
 
-# Alpine keeps one kernel: upgrading it removes the running kernel's modules, so nothing can load a module (ufw's
-# netfilter, podman's tun) until a reboot. A plain task, not the end-of-play handler, since later roles need modules
-- name: Look for the running kernel's modules after the apk upgrade  # noqa: no-handler
-  ansible.builtin.stat:
-    path: /lib/modules/{{ ansible_facts['kernel'] }}
+# Alpine keeps one kernel: an upgrade of it (by this run or harden's nightly apk upgrade) removes the running kernel's
+# modules, so nothing can load a module (ufw's netfilter, podman's tun) until a reboot. Plain tasks, not the
+# end-of-play handler, since later roles need modules. Hosts that boot a kernel without modules here (containers, a
+# provider's kernel) have no module directory at all and are left alone
+- name: List the installed kernels' modules
+  ansible.builtin.find:
+    paths: /lib/modules
+    file_type: directory
   register: __base_modules
-  when: __base_apk_upgrade is changed
+  when: ansible_facts['os_family'] == 'Alpine'
 
-- name: Reboot into the upgraded kernel
+- name: Reboot into the installed kernel
   ansible.builtin.reboot:
-    msg: Reboot into the upgraded kernel, the running one's modules are gone
+    msg: Reboot into the installed kernel, the running one's modules are gone
+  register: __base_kernel_reboot
   when:
-    - __base_apk_upgrade is changed
+    - ansible_facts['os_family'] == 'Alpine'
     - not ansible_check_mode
     - base_reboot | bool
-    - not __base_modules.stat.exists
+    - __base_module_dirs | length > 0
+    - ansible_facts['kernel'] not in __base_module_dirs
+  vars:
+    __base_module_dirs: "{{ __base_modules.files | map(attribute='path') | map('basename') | list }}"
+
+- name: Read the kernel running after the reboot  # noqa: no-handler
+  ansible.builtin.command: uname -r
+  register: __base_new_kernel
+  changed_when: false
+  when: __base_kernel_reboot is changed
+
+# Otherwise every run would reboot again
+- name: Check that the host booted a kernel with modules  # noqa: no-handler
+  ansible.builtin.assert:
+    that: __base_new_kernel.stdout in __base_modules.files | map(attribute='path') | map('basename')
+    fail_msg: >-
+      After the reboot the host runs kernel {{ __base_new_kernel.stdout }}, which has no modules in /lib/modules
+      (installed: {{ __base_modules.files | map(attribute='path') | map('basename') | list }}); check the boot loader
+    quiet: true
+  when: __base_kernel_reboot is changed
 
 # The default and the host's OS family lists of base_packages and every base_packages__<name> dict
 - name: Install base packages

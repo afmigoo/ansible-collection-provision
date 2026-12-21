@@ -1,4 +1,20 @@
 ---
+# Root reads the file and the agent owns the path: a link to a root-only file would hand its content to the agent,
+# a FIFO would hang the run
+- name: Stat the Claude Code settings
+  ansible.builtin.stat:
+    path: "{{ claude_sandbox_home }}/.claude/settings.json"
+    follow: false
+  register: __claude_sandbox_settings_stat
+
+- name: Check that settings.json is a regular file
+  ansible.builtin.assert:
+    that: not __claude_sandbox_settings_stat.stat.exists or __claude_sandbox_settings_stat.stat.isreg
+    fail_msg: >-
+      {{ claude_sandbox_home }}/.claude/settings.json is no regular file (a symlink or another type); the role reads it
+      as root and won't follow it. Replace it with a file
+    quiet: true
+
 - name: Read the Claude Code settings
   ansible.builtin.slurp:
     src: "{{ claude_sandbox_home }}/.claude/settings.json"

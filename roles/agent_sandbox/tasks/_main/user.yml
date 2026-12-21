@@ -51,7 +51,7 @@
     group: "{{ agent_sandbox_user }}"
     mode: "0700"
 
-# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login (Alpine: the block below).
+# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login (Alpine: the snippet below).
 # ~/.agents: claude_sandbox and opencode_sandbox check for it
 - name: Create the agent's base directories
   ansible.builtin.file:
@@ -67,38 +67,15 @@
   loop_control:
     loop_var: __agent_sandbox_dir
 
-# Alpine's /etc/skel has no ~/.profile; the block below does what Debian's stock one does for ~/.local/bin, and
-# leaves the rest of the file alone. blockinfile, run as root, writes through a symlink, and the agent owns the
-# path: a link to /etc/ssh/sshd_config would get the block appended there
-- name: Stat the agent's ~/.profile on Alpine
-  ansible.builtin.stat:
-    path: "{{ agent_sandbox_home }}/.profile"
-    follow: false
-  register: __agent_sandbox_profile
-  when: ansible_facts['os_family'] == 'Alpine'
-
-- name: Check that ~/.profile is no symlink
-  ansible.builtin.assert:
-    that: not __agent_sandbox_profile.stat.islnk | default(false)
-    fail_msg: >-
-      {{ agent_sandbox_home }}/.profile is a symlink (to {{ __agent_sandbox_profile.stat.lnk_target | default('') }});
-      the role edits it as root and won't write through a link. Replace it with a file
-    quiet: true
-  when: ansible_facts['os_family'] == 'Alpine'
-
+# Alpine's /etc/skel has no ~/.profile, whose stock Debian version puts ~/.local/bin on the PATH when it exists.
+# A root-owned profile.d snippet does that instead of an edit of the agent's own file, which root would write
+# through whatever link the agent put there
 - name: Put ~/.local/bin on the login PATH on Alpine
-  ansible.builtin.blockinfile:
-    path: "{{ agent_sandbox_home }}/.profile"
-    marker: "# {mark} afmigoo.provision.agent_sandbox: ~/.local/bin on the PATH"
-    block: |
-      case ":$PATH:" in
-        *":$HOME/.local/bin:"*) ;;
-        *) PATH="$HOME/.local/bin:$PATH" ;;
-      esac
-    create: true
-    owner: "{{ agent_sandbox_user }}"
-    group: "{{ agent_sandbox_user }}"
+  ansible.builtin.template:
+    src: etc/profile.d/local-bin.sh.j2
+    dest: /etc/profile.d/local-bin.sh
+    owner: root
+    group: root
     mode: "0644"
-  when:
-    - ansible_facts['os_family'] == 'Alpine'
-    - _agent_sandbox_user_ready | bool
+    lstrip_blocks: true
+  when: ansible_facts['os_family'] == 'Alpine'

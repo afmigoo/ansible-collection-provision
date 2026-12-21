@@ -50,8 +50,8 @@
   - `podman`: the `cgroups` service at boot and the `tun` module; no lingering, and `podman_user_slice_resources`
     fails without systemd. `podman_packages` has `uidmap` under `Debian` and `shadow` and `runuser` under
     `Alpine`.
-  - `agent_sandbox`: bash and runuser, and `~/.local/bin` on the login PATH through a block in `~/.profile`
-    (a symlink there fails the run). Its verification checks the PATH of `<shell> --login`, since Alpine's bash
+  - `agent_sandbox`: bash and runuser, and `~/.local/bin` on the login PATH through `/etc/profile.d/local-bin.sh`
+    (every user's, when the directory exists, as Debian's stock `~/.profile` has it). Its verification checks the PATH of `<shell> --login`, since Alpine's bash
     doesn't read the profile files for the non-interactive login shell `runuser -l -c` starts.
   - `claude_sandbox`: runuser, libgcc, libstdc++ and ripgrep, with `env.USE_BUILTIN_RIPGREP` `"0"` in
     `settings.json` unless `claude_sandbox_settings` sets it; with `claude_sandbox_settings` empty only that key is

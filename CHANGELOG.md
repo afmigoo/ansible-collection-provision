@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.3
+
+- `files`, `agent_sandbox`, `opencode_sandbox` and `vagrant` no longer follow symlinks that a user or the agent planted
+  in their home and that made root change or write files elsewhere; they fail instead. Links in `files_list` paths that
+  stay within the home still work.
+- `opencode_sandbox`: verification no longer prints `opencode.json`, which may hold API keys. If you verified with `-v`,
+  or it failed on a broken config, the keys may be in your logs.
+- `agent_sandbox` generates the SSH key with `ssh-keygen` as the agent; `community.crypto` is no longer a dependency.
+
 ## 1.0.0-rc.2
 
 - Alpine support, new in 1.0.0-rc.1, is removed: the collection supports Debian (12, 13) and Ubuntu (24.04, 26.04)

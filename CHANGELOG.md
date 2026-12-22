@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Alpine support, new in 1.0.0-rc.1, is removed: the collection supports Debian (12, 13) and Ubuntu (24.04, 26.04)
+  only, and every role that changes packages or services fails on another OS family. Nothing cleans up an Alpine host
+  that rc.1 set up.
+- `base_packages`, every `base_packages__<name>` and `podman_packages` are plain lists again, as in 0.6.0
+  (`base_packages__agent: [fish]`); rc.1's dicts by OS family no longer work. The roles install with `apt` again;
+  those that refresh its cache (all but `harden`, which leaves that to `base`) do so when it is older than an hour.
+- `base`: the handler is called `Update GRUB` again.
+- `claude_sandbox` checks for a symlink at `~/.claude` before it changes anything, so also in runs with only some of its
+  tags (rc.1 checked it in the install part only), reads `settings.json` on hosts with a non-English locale, where
+  rc.1 failed when the file was missing, and no longer prints its content with `-v`.
+- Kept from rc.1: `claude_sandbox` reads `~/.claude/settings.json` as the agent; `podman` checks the OS family first;
+  Molecule's `podman-defaults` and `podman-full`, both dry-running converge first.
+
 ## 1.0.0-rc.1
 
 - `harden` no longer uses `devsec.hardening`, which is dropped as a dependency. The role sets a smaller baseline of

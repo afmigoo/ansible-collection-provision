@@ -23,17 +23,10 @@
         path: "{{ agent_sandbox_home }}/.agents"
       register: __agent_sandbox_context_stat
 
-    # Only bash and fish get ~/.local/bin from this role. runuser -l starts the agent's login shell with a clean
-    # environment, as sudo -iu would; that shell runs non-interactive, which Alpine's bash doesn't count as a login,
-    # so it execs the shell again with --login
+    # Only bash and fish get ~/.local/bin from this role. runuser -l starts the agent's login shell, as sudo -iu would
     - name: Print the PATH of the agent's login shell
       ansible.builtin.command:
-        argv:
-          - runuser
-          - -l
-          - "{{ agent_sandbox_user }}"
-          - -c
-          - exec {{ agent_sandbox_shell | quote }} --login -c 'echo $PATH'
+        argv: [runuser, -l, "{{ agent_sandbox_user }}", -c, echo $PATH]
         # $PATH is for the login shell, not the module
         expand_argument_vars: false
       register: __agent_sandbox_path
@@ -45,18 +38,18 @@
     - name: Assert the agent
       ansible.builtin.assert:
         that:
-          - _agent_sandbox_passwd[5] | default('') == agent_sandbox_shell
+          - __agent_sandbox_passwd[5] | default('') == agent_sandbox_shell
           - __agent_sandbox_home_stat.stat.pw_name | default('') == agent_sandbox_user
           - __agent_sandbox_home_stat.stat.mode | default('') == '0700'
           - __agent_sandbox_context_stat.stat.isdir | default(false)
           - __agent_sandbox_path is skipped or (agent_sandbox_home ~ '/.local/bin') in __agent_sandbox_path.stdout | default('')
         fail_msg: >-
-          shell: {{ _agent_sandbox_passwd[5] | default('missing user') }},
+          shell: {{ __agent_sandbox_passwd[5] | default('missing user') }},
           home: {{ __agent_sandbox_home_stat.stat.pw_name | default('missing') }} {{ __agent_sandbox_home_stat.stat.mode | default('') }},
           ~/.agents: {{ 'present' if __agent_sandbox_context_stat.stat.isdir | default(false) else 'missing' }},
           login PATH: {{ __agent_sandbox_path.stdout | default(__agent_sandbox_path.stderr | default('not checked')) }}
       vars:
-        _agent_sandbox_passwd: "{{ (ansible_facts['getent_passwd'] | default({})).get(agent_sandbox_user) or [] }}"
+        __agent_sandbox_passwd: "{{ (ansible_facts['getent_passwd'] | default({})).get(agent_sandbox_user) or [] }}"
 
 - name: Check the agent SSH key
   when: agent_sandbox_enable_ssh_key | bool
@@ -109,15 +102,15 @@
     - name: Assert the skills
       ansible.builtin.assert:
         that:
-          - _agent_sandbox_missing | length == 0
-          - _agent_sandbox_foreign | length == 0
+          - __agent_sandbox_missing | length == 0
+          - __agent_sandbox_foreign | length == 0
         fail_msg: >-
-          Skills without ~/.agents/skills/<name>/SKILL.md: {{ _agent_sandbox_missing | join(', ') }};
-          not owned by {{ agent_sandbox_user }}: {{ _agent_sandbox_foreign | join(', ') }}
+          Skills without ~/.agents/skills/<name>/SKILL.md: {{ __agent_sandbox_missing | join(', ') }};
+          not owned by {{ agent_sandbox_user }}: {{ __agent_sandbox_foreign | join(', ') }}
       vars:
-        _agent_sandbox_missing: >-
+        __agent_sandbox_missing: >-
           {{ __agent_sandbox_skill_stat.results | rejectattr('stat.exists') | map(attribute='__agent_sandbox_skill.name') | list }}
-        _agent_sandbox_foreign: >-
+        __agent_sandbox_foreign: >-
           {{ __agent_sandbox_skill_files.files | rejectattr('pw_name', 'eq', agent_sandbox_user) | map(attribute='path') | list }}
 
 # AGENTS.md, commands, the PATH snippet and agent_sandbox_files

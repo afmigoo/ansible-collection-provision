@@ -4,20 +4,17 @@ podman_enable: false
 
 podman_enable_rootless: true
 
-# Packages to install: "default" on every host, plus the list named after the host's OS family in lower case (debian,
-# also for Ubuntu, or alpine): newuidmap and newgidmap (Debian's uidmap; on Alpine a podman dependency), usermod
-# --add-subuids (Alpine's shadow) and runuser for the verification
 podman_packages:
-  default: [podman, podman-compose]
-  debian: [uidmap]
-  alpine: [shadow, runuser]
+  - podman
+  - podman-compose
+  - uidmap
 
 # Existing users that run rootless podman
 podman_rootless_users: []
 # Subordinate id ranges are handed out from here, one block per user
 podman_subid_start: 100000
 podman_subid_count: 65536
-# Linger keeps a user systemd session for containers after logout; Alpine has no systemd and skips it
+# Linger keeps a user systemd session for containers after logout
 podman_linger: true
 
 # Verification also runs a throwaway container from this image as each user; empty skips it

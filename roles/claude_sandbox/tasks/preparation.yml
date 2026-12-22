@@ -6,10 +6,10 @@
 - name: Check the settings
   ansible.builtin.assert:
     that:
-      - ansible_facts['os_family'] in ['Debian', 'Alpine']
+      - ansible_facts['os_family'] == 'Debian'
       - claude_sandbox_plugins | reject('search', '.@.') | list | length == 0
     fail_msg: >-
-      Needs Debian, Ubuntu or Alpine (got {{ ansible_facts['os_family'] }}) and plugins as plugin@marketplace (got
+      Needs Debian or Ubuntu (got {{ ansible_facts['os_family'] }}) and plugins as plugin@marketplace (got
       {{ claude_sandbox_plugins | reject('search', '.@.') | list }})
     quiet: true
 
@@ -33,6 +33,21 @@
     fail_msg: >-
       The agent user {{ claude_sandbox_user }} or {{ claude_sandbox_home }}/.agents doesn't exist; run
       afmigoo.provision.agent_sandbox first (or set claude_sandbox_user and claude_sandbox_home)
+    quiet: true
+
+# The agent owns its home and could link ~/.claude anywhere; root would write settings.json, remove files and make
+# links in the directory behind it
+- name: Stat the Claude Code config directory
+  ansible.builtin.stat:
+    path: "{{ claude_sandbox_home }}/.claude"
+    follow: false
+    get_checksum: false
+  register: __claude_sandbox_config_dir
+
+- name: Check that ~/.claude is not a link
+  ansible.builtin.assert:
+    that: not (__claude_sandbox_config_dir.stat.islnk | default(false))
+    fail_msg: "{{ claude_sandbox_home }}/.claude is a symbolic link; replace it with a directory"
     quiet: true
 
 - name: Set the Claude Code paths

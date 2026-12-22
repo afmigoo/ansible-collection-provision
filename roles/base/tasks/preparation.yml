@@ -3,38 +3,8 @@
   ansible.builtin.setup:
     gather_subset: [min]
 
-- name: Check that the host is Debian or Alpine
+- name: Check that the host is Debian or Ubuntu
   ansible.builtin.assert:
-    that: ansible_facts['os_family'] in ['Debian', 'Alpine']
-    fail_msg: "afmigoo.provision.base supports Debian, Ubuntu and Alpine only, got {{ ansible_facts['os_family'] }}"
+    that: ansible_facts['os_family'] == 'Debian'
+    fail_msg: "afmigoo.provision.base supports Debian and Ubuntu only, got {{ ansible_facts['os_family'] }}"
     quiet: true
-
-# The argument spec can't check the base_packages__<name> dicts; a key like ubuntu or Debian would be skipped quietly
-- name: Check the keys of the base_packages dicts
-  ansible.builtin.assert:
-    that: _base_packages_merged.keys() | difference(['default', 'debian', 'alpine']) | length == 0
-    fail_msg: >-
-      base_packages and base_packages__<name> take the keys default, debian (also for Ubuntu) and alpine, got
-      {{ _base_packages_merged.keys() | difference(['default', 'debian', 'alpine']) }}
-    quiet: true
-  when: base_enable_packages | bool
-
-# Alpine's installer boots with extlinux; its cloud images use GRUB, which has no drop-in directory there
-- name: Look for the extlinux settings
-  ansible.builtin.stat:
-    path: /etc/update-extlinux.conf
-  register: __base_extlinux
-  when:
-    - base_enable_ipv6_disable | bool
-    - ansible_facts['os_family'] == 'Alpine'
-
-- name: Check that Alpine boots with extlinux
-  ansible.builtin.assert:
-    that: __base_extlinux.stat.exists
-    fail_msg: >-
-      base_enable_ipv6_disable on Alpine needs extlinux (/etc/update-extlinux.conf); with another boot loader set it
-      to false or add ipv6.disable=1 to the kernel command line yourself
-    quiet: true
-  when:
-    - base_enable_ipv6_disable | bool
-    - ansible_facts['os_family'] == 'Alpine'

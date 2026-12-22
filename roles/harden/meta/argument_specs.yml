@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: Harden a Debian, Ubuntu or Alpine box
+    short_description: Harden a Debian or Ubuntu box
     description:
       - Points systemd-resolved at fixed DNS servers, sets hardening sysctls and blocks unused network protocol
         modules, limits sshd to key logins without weak key exchanges and MACs, enables ufw with deny-by-default
@@ -31,8 +31,7 @@ argument_specs:
         description:
           - Write /etc/sysctl.d/90-harden.conf from O(harden_sysctl) and apply it, and block
             O(harden_kernel_blocked_modules) in /etc/modprobe.d/harden.conf. Removes apport on Ubuntu, which would
-            reset fs.suid_dumpable at boot. Installs procps-ng and kmod on Alpine, whose busybox sysctl and
-            modprobe don't read globs and install lines.
+            reset fs.suid_dumpable at boot.
       harden_sysctl:
         type: dict
         default:
@@ -131,20 +130,14 @@ argument_specs:
         type: bool
         default: true
         description:
-          - Debian and Ubuntu, install unattended-upgrades and have the apt timers refresh the package lists and
-            upgrade daily, with the origins of /etc/apt/apt.conf.d/50unattended-upgrades.
-          - Alpine, a daily /etc/periodic/daily/apk-upgrade script (run by crond, which the role enables) runs
-            C(apk upgrade --update-cache) for every installed package.
-          - Nothing reboots for a kernel update, and nothing restarts a service for its own update. On Alpine, which
-            keeps one kernel, a kernel update removes the running kernel's modules, so no module loads (a new
-            firewall rule's netfilter module, tun) until you reboot.
+          - Install unattended-upgrades and have the apt timers refresh the package lists and upgrade daily, with the
+            origins of /etc/apt/apt.conf.d/50unattended-upgrades. Nothing reboots for a kernel update.
   verification:
     short_description: Verify the hardening
     description:
       - Checks the sshd config and the settings sshd takes from it (sshd -T), name resolution and the systemd-resolved
         DNS drop-in, that ufw is active, starts at boot and has a rule for every extra port and protocol, that the
-        sysctl, modprobe and update drop-ins hold the role's lines, and the apt upgrade timer (Debian, Ubuntu) or the
-        executable apk upgrade script and crond (Alpine).
+        sysctl, modprobe and apt drop-ins hold the role's lines, and the apt upgrade timer.
     author: afmigoo
     options:
       harden_enable_dns:

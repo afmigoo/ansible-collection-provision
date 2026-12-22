@@ -1,49 +1,26 @@
 ---
-- name: Turn on unattended-upgrades
-  when: ansible_facts['os_family'] == 'Debian'
-  block:
-    - name: Install unattended-upgrades
-      ansible.builtin.package:
-        name: unattended-upgrades
-        state: present
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
 
-    - name: Enable the daily unattended upgrades
-      ansible.builtin.template:
-        src: etc/apt/apt.conf.d/20auto-upgrades.j2
-        dest: /etc/apt/apt.conf.d/20auto-upgrades
-        owner: root
-        group: root
-        mode: "0644"
-        lstrip_blocks: true
+- name: Enable the daily unattended upgrades
+  ansible.builtin.template:
+    src: etc/apt/apt.conf.d/20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    lstrip_blocks: true
 
-    # Enabled by the apt package, but images may switch them off
-    - name: Enable the apt timers
-      ansible.builtin.systemd_service:
-        name: "{{ __harden_timer }}"
-        enabled: true
-        state: started
-      loop:
-        - apt-daily.timer
-        - apt-daily-upgrade.timer
-      loop_control:
-        loop_var: __harden_timer
-
-# Alpine packages no unattended-upgrades; busybox crond runs the scripts in /etc/periodic/daily
-- name: Turn on a daily apk upgrade
-  when: ansible_facts['os_family'] == 'Alpine'
-  block:
-    # run-parts skips file names with a dot
-    - name: Write the daily apk upgrade script
-      ansible.builtin.template:
-        src: etc/periodic/daily/apk-upgrade.j2
-        dest: /etc/periodic/daily/apk-upgrade
-        owner: root
-        group: root
-        mode: "0755"
-        lstrip_blocks: true
-
-    - name: Enable crond
-      ansible.builtin.service:
-        name: crond
-        enabled: true
-        state: started
+# Enabled by the apt package, but images may switch them off
+- name: Enable the apt timers
+  ansible.builtin.systemd_service:
+    name: "{{ __harden_timer }}"
+    enabled: true
+    state: started
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+  loop_control:
+    loop_var: __harden_timer

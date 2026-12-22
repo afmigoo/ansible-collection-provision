@@ -1,10 +1,4 @@
 ---
-# The package list depends on the OS family
-- name: Gather facts
-  ansible.builtin.setup:
-    gather_subset: [min]
-  tags: [base, base_verify]
-
 - name: Gather package facts
   ansible.builtin.package_facts:
   tags: [base, base_verify]
@@ -14,7 +8,10 @@
     that: __base_missing | length == 0
     fail_msg: "Missing packages: {{ __base_missing }}"
   vars:
-    __base_missing: "{{ _base_packages | difference(ansible_facts['packages'].keys()) }}"
+    # base_packages plus every base_packages__<name> list, as installed
+    __base_missing: >-
+      {{ lookup('community.general.merge_variables', '^base_packages(__.+)?$', pattern_type='regex')
+         | difference(ansible_facts['packages'].keys()) }}
   tags: [base, base_verify]
 
 - name: Check for IPv6 addresses

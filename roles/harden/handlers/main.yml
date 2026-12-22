@@ -9,11 +9,11 @@
   ansible.builtin.command: sysctl -p /etc/sysctl.d/90-harden.conf
   changed_when: true
 
-# A reload checks the config first (systemd's ExecReload and OpenRC's reload run sshd -t) and keeps open sessions; a
-# socket-activated sshd that isn't running yet is started
+# A reload checks the config first (ExecReload runs sshd -t) and keeps open sessions; a socket-activated sshd that
+# isn't running yet is started
 - name: Reload sshd
-  ansible.builtin.service:
-    name: "{{ 'sshd' if ansible_facts['os_family'] == 'Alpine' else 'ssh' }}"
+  ansible.builtin.systemd_service:
+    name: ssh
     state: reloaded
 
 - name: Reload ufw

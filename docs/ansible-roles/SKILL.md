@@ -23,8 +23,8 @@ General standards for creating Ansible roles.
 
 - **Additive vars**: `<var>__<name>` — for a configurable var that is expected
   to get additions from several sources (other roles, inventory groups), e.g.
-  `base_packages__agent` next to `base_packages`. The role merges `<var>` and
-  every `<var>__<name>` with
+  `base_packages__agent: [fish]` next to `base_packages`. The role merges `<var>`
+  and every `<var>__<name>` with
   `lookup('community.general.merge_variables', '^<var>(__.+)?$', pattern_type='regex')`:
   matching names are sorted, so `<var>` comes first and the others follow in
   name order; lists are appended. argument_specs can't declare the prefixed

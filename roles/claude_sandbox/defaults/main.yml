@@ -11,7 +11,7 @@ claude_sandbox_home: "{{ agent_sandbox_home | default('/home/' ~ claude_sandbox_
 # A release such as "2.1.280", or "latest", which installs the newest release once and never upgrades it
 claude_sandbox_version: "2.1.280"
 
-# ~/.claude/settings.json; empty leaves the file alone (on Alpine only env.USE_BUILTIN_RIPGREP is added to it)
+# ~/.claude/settings.json; empty leaves the file alone
 claude_sandbox_settings: {}
 
 # Plugin marketplaces and plugins, installed with `claude plugin` as the agent (user scope), e.g.
@@ -22,16 +22,3 @@ claude_sandbox_settings: {}
 #     - commit-commands@claude-plugins-official                      # plugin@marketplace
 claude_sandbox_marketplaces: []
 claude_sandbox_plugins: []
-
-# Private, not meant to be overridden: curl for the install script, on every host and by OS family. On Alpine also
-# bash, which runs the script, runuser (Debian always has it), and the musl build's libgcc, libstdc++ and ripgrep
-# (USE_BUILTIN_RIPGREP=0 below)
-_claude_sandbox_packages:
-  default: [curl]
-  debian: []
-  alpine: [bash, runuser, libgcc, libstdc++, ripgrep]
-# Private: claude_sandbox_settings plus what the host needs. Claude Code's bundled ripgrep
-# doesn't run on musl, so on Alpine it uses the distro's (its setup docs)
-_claude_sandbox_settings: >-
-  {{ ({'env': {'USE_BUILTIN_RIPGREP': '0'}} if ansible_facts['os_family'] == 'Alpine' else {})
-     | combine(claude_sandbox_settings, recursive=true) }}

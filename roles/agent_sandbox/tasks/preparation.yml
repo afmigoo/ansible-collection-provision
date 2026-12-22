@@ -5,8 +5,8 @@
 
 - name: Check the preconditions
   ansible.builtin.assert:
-    that: ansible_facts['os_family'] in ['Debian', 'Alpine']
-    fail_msg: Needs Debian, Ubuntu or Alpine (got {{ ansible_facts['os_family'] }}).
+    that: ansible_facts['os_family'] == 'Debian'
+    fail_msg: Needs Debian or Ubuntu (got {{ ansible_facts['os_family'] }}).
     quiet: true
 
 # Names become directory and file names under ~/.agents
@@ -81,9 +81,9 @@
 # leaves the file alone
 - name: Add the default AGENTS.md to the agent file list
   ansible.builtin.set_fact:
-    _agent_sandbox_files_list: "{{ _agent_sandbox_files_list + [_agent_sandbox_agents_md] }}"
+    _agent_sandbox_files_list: "{{ _agent_sandbox_files_list + [__agent_sandbox_agents_md] }}"
   vars:
-    _agent_sandbox_agents_md:
+    __agent_sandbox_agents_md:
       dest: "{{ agent_sandbox_home }}/.agents/AGENTS.md"
       content: "{{ lookup('ansible.builtin.template', 'AGENTS.md.j2') }}"
       owner: "{{ agent_sandbox_user }}"
@@ -95,9 +95,9 @@
 # bash gets ~/.local/bin from the stock ~/.profile once the directory exists, fish needs this
 - name: Add the fish PATH snippet to the agent file list
   ansible.builtin.set_fact:
-    _agent_sandbox_files_list: "{{ _agent_sandbox_files_list + [_agent_sandbox_fish_path_file] }}"
+    _agent_sandbox_files_list: "{{ _agent_sandbox_files_list + [__agent_sandbox_fish_path_file] }}"
   vars:
-    _agent_sandbox_fish_path_file:
+    __agent_sandbox_fish_path_file:
       dest: "{{ agent_sandbox_home }}/.config/fish/conf.d/local-bin.fish"
       content: "fish_add_path -g $HOME/.local/bin\n"
       owner: "{{ agent_sandbox_user }}"

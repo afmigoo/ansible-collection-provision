@@ -1,36 +1,7 @@
 ---
-# podman is in Alpine's community repository. An empty list skips the task: with no names, a refresh alone reports a
-# change
 - name: Install podman packages
-  ansible.builtin.package:
-    name: "{{ __podman_packages }}"
+  ansible.builtin.apt:
+    name: "{{ podman_packages }}"
     state: present
     update_cache: true
-  vars:
-    __podman_packages: "{{ podman_packages['default'] | default([]) + podman_packages[ansible_facts['os_family'] | lower] | default([]) }}"
-  when: __podman_packages | length > 0
-
-# Without systemd, OpenRC's cgroups service mounts the cgroup v2 hierarchy podman needs, and rootless networking
-# (pasta) needs /dev/net/tun
-- name: Prepare Alpine for rootless containers
-  when: ansible_facts['os_family'] == 'Alpine'
-  block:
-    - name: Mount the cgroups at boot
-      ansible.builtin.service:
-        name: cgroups
-        enabled: true
-        runlevel: boot
-        state: started
-
-    - name: Load the tun module at boot
-      ansible.builtin.copy:
-        content: "# Managed by Ansible (afmigoo.provision.podman)\ntun\n"
-        dest: /etc/modules-load.d/podman.conf
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Load the tun module
-      community.general.modprobe:
-        name: tun
-        state: present
+    cache_valid_time: 3600

@@ -8,7 +8,7 @@ argument_specs:
         marketplaces and plugins with `claude plugin`.
       - Expects the agent user and ~/.agents from afmigoo.provision.agent_sandbox, which has to run first; it isn't a
         dependency.
-      - A file or directory at a link's path is replaced by the link.
+      - A file or directory at a link's path is replaced by the link. ~/.claude itself must not be a symbolic link.
     author: afmigoo
     options: &claude_sandbox_options
       claude_sandbox_enable:
@@ -40,11 +40,9 @@ argument_specs:
         type: dict
         default: {}
         description:
-          - Content of ~/.claude/settings.json; empty leaves the file alone (on Alpine, only adds the key below).
+          - Content of ~/.claude/settings.json; empty leaves the file alone.
           - The enabledPlugins and extraKnownMarketplaces keys that `claude plugin` writes are kept from the file and
-            merged with the ones set here. Other keys added on the host are removed (unless this is empty).
-          - On Alpine, env.USE_BUILTIN_RIPGREP defaults to "0", since Claude Code's bundled ripgrep doesn't run on
-            musl; it uses the distro's, which the role installs.
+            merged with the ones set here. Other keys added on the host are removed.
       claude_sandbox_marketplaces:
         type: list
         elements: dict
@@ -68,6 +66,6 @@ argument_specs:
     short_description: Verify Claude Code
     description:
       - Checks the claude version as the agent user, that settings.json holds claude_sandbox_settings, the links to
-        ~/.agents and that the marketplaces and plugins are installed.
+        ~/.agents and that the marketplaces and plugins are installed. Fails when ~/.claude is a symbolic link.
     author: afmigoo
     options: *claude_sandbox_options

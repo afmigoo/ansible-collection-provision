@@ -1,7 +1,7 @@
 ---
-# Shared by every scenario. Each scenario boots five VMs at once (vagrant-libvirt, 1 vCPU each, 1 GiB for Debian and
-# Alpine, 2 GiB for Ubuntu, 5 vCPU / 7 GiB in total) and destroys them before the next scenario starts. Keep the default
-# --workers 1, each extra worker adds another five VMs.
+# Shared by every scenario. Each scenario boots four VMs at once (vagrant-libvirt, 1 vCPU each, 1 GiB for Debian and
+# 2 GiB for Ubuntu, 4 vCPU / 6 GiB in total) and destroys them before the next scenario starts. Keep the default --workers 1,
+# each extra worker adds another four VMs.
 dependency:
   name: galaxy
   options:
@@ -34,14 +34,6 @@ platforms:
     box_url: file://${MOLECULE_SCENARIO_DIRECTORY}/../boxes/ubuntu-26.04.json
     cpus: 1
     memory: 2048
-  # cloud-image/alpine-3.24 boots only with UEFI and creates the vagrant user after sshd starts, so OpenSSH 10's
-  # PerSourcePenalties locks Vagrant out. boxomatic's box boots with BIOS (extlinux) and has the user built in. There
-  # is no 3.25 box yet; add one when it's published
-  - name: molecule-alpine-324
-    box: boxomatic/alpine-3.24
-    box_version: 20260930.0.1
-    cpus: 1
-    memory: 1024
 provisioner:
   name: ansible
   inventory:

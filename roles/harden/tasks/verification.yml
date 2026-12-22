@@ -2,10 +2,6 @@
 - name: Probe the hardening state
   tags: [harden, harden_verify]
   block:
-    - name: Gather facts
-      ansible.builtin.setup:
-        gather_subset: [min]
-
     - name: Check the sshd config
       ansible.builtin.command: sshd -t
       register: __harden_sshd
@@ -32,6 +28,7 @@
 
     - name: Gather service facts
       ansible.builtin.service_facts:
+      when: harden_enable_dns | bool
 
     - name: Read the DNS drop-in
       ansible.builtin.slurp:
@@ -49,8 +46,14 @@
       failed_when: false
       check_mode: false
 
+    - name: Check that ufw starts at boot
+      ansible.builtin.systemd_service:
+        name: ufw.service
+      register: __harden_ufw_boot
+      failed_when: false
+
     # Each drop-in must hold the lines the role writes into it
-    - name: Read the kernel and update drop-ins
+    - name: Read the kernel and apt drop-ins
       ansible.builtin.slurp:
         src: "{{ __harden_dropin.path }}"
       register: __harden_dropins
@@ -63,10 +66,7 @@
                        | map('regex_replace', '$', ' /bin/false') | list}]
             if harden_enable_kernel | bool else [])
            + ([{'path': '/etc/apt/apt.conf.d/20auto-upgrades',
-                'lines': ['APT::Periodic::Update-Package-Lists "1";', 'APT::Periodic::Unattended-Upgrade "1";']}
-               if ansible_facts['os_family'] == 'Debian' else
-               {'path': '/etc/periodic/daily/apk-upgrade',
-                'lines': ['apk upgrade --update-cache --no-interactive --quiet 2>&1 | logger -t apk-upgrade']}]
+                'lines': ['APT::Periodic::Update-Package-Lists "1";', 'APT::Periodic::Unattended-Upgrade "1";']}]
               if harden_enable_auto_updates | bool else []) }}
       loop_control:
         loop_var: __harden_dropin
@@ -77,17 +77,7 @@
         name: apt-daily-upgrade.timer
       register: __harden_uu_timer
       failed_when: false
-      when:
-        - harden_enable_auto_updates | bool
-        - ansible_facts['os_family'] == 'Debian'
-
-    - name: Check that the apk upgrade script is executable
-      ansible.builtin.stat:
-        path: /etc/periodic/daily/apk-upgrade
-      register: __harden_apk_upgrade
-      when:
-        - harden_enable_auto_updates | bool
-        - ansible_facts['os_family'] == 'Alpine'
+      when: harden_enable_auto_updates | bool
 
     - name: Assert the hardening
       ansible.builtin.assert:
@@ -96,23 +86,15 @@
           - __harden_resolve is skipped or __harden_resolve.rc == 0
           - __harden_dns_ok | bool
           - "not (harden_enable_ufw | bool) or 'Status: active' in __harden_ufw.stdout"
-          - not (harden_enable_ufw | bool) or __harden_ufw_boot | bool
+          - not (harden_enable_ufw | bool) or __harden_ufw_boot.status.UnitFileState | default('') == 'enabled'
           - __harden_uu_timer is skipped or __harden_uu_timer.status.ActiveState | default('') == 'active'
-          - __harden_apk_upgrade is skipped or __harden_apk_upgrade.stat.xusr | default(false)
-          - __harden_apk_upgrade is skipped or __harden_crond.state | default('') == 'started'
         fail_msg: >-
           sshd -t rc={{ __harden_sshd.rc }}; DNS lookup rc={{ __harden_resolve.rc | default('n/a') }}; DNS drop-in
           {{ 'n/a' if __harden_dns is skipped else 'ok' if __harden_dns_ok | bool else 'lacks ' ~ __harden_dns_line }};
-          ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }}, at boot: {{ __harden_ufw_boot }};
-          apt-daily-upgrade.timer: {{ __harden_uu_timer.status.ActiveState | default('n/a') }};
-          apk upgrade script executable: {{ __harden_apk_upgrade.stat.xusr | default('n/a') }},
-          crond: {{ __harden_crond.state | default('n/a') }}
+          ufw: {{ __harden_ufw.stdout_lines | first | default('n/a') }},
+          at boot: {{ __harden_ufw_boot.status.UnitFileState | default('n/a') }};
+          apt-daily-upgrade.timer: {{ __harden_uu_timer.status.ActiveState | default('n/a') }}
       vars:
-        # systemd reports the unit file state, OpenRC the runlevels the service is in
-        __harden_ufw_boot: >-
-          {{ ansible_facts['services']['ufw.service'].status | default('') == 'enabled'
-             or ansible_facts['services']['ufw'].runlevels | default([], true) | length > 0 }}
-        __harden_crond: "{{ ansible_facts['services']['crond'] | default({}) }}"
         __harden_dns_line: "DNS={{ harden_dns_servers | join(' ') }}"
         __harden_dns_ok: >-
           {{ __harden_dns is skipped

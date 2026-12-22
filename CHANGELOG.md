@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.2
 
 - Alpine support, new in 1.0.0-rc.1, is removed: the collection supports Debian (12, 13) and Ubuntu (24.04, 26.04)
   only, and every role that changes packages or services fails on another OS family. Nothing cleans up an Alpine host

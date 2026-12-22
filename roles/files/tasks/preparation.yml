@@ -9,7 +9,7 @@
 - name: Check the file list
   ansible.builtin.assert:
     that:
-      - _files_kinds | length == 1
+      - __files_kinds | length == 1
       # Tests run on the control machine, where the sources are
       - __files_item.src is not defined or (__files_item.src is abs and __files_item.src is file)
       - __files_item.template is not defined or (__files_item.template is abs and __files_item.template is file)
@@ -20,12 +20,12 @@
       - __files_item.dir_mode is not defined or __files_item.dir_mode is string
     fail_msg: >-
       files_list entries need exactly one of src or template (absolute paths of files on the control machine) or content
-      (got {{ _files_kinds | join(', ') or 'none' }}), a normalized absolute dest file path on the host, and a quoted
+      (got {{ __files_kinds | join(', ') or 'none' }}), a normalized absolute dest file path on the host, and a quoted
       mode and dir_mode (e.g. "0640"), got dest={{ __files_item.dest | default('') }}
       source={{ __files_item.src | default(__files_item.template | default('')) }} mode={{ __files_item.mode | default('') }}
     quiet: true
   vars:
-    _files_kinds: "{{ ['src', 'template', 'content'] | select('in', __files_item) | list }}"
+    __files_kinds: "{{ ['src', 'template', 'content'] | select('in', __files_item) | list }}"
   loop: "{{ _files_list }}"
   loop_control:
     loop_var: __files_item
@@ -35,6 +35,46 @@
 - name: Keep the last entry for each dest
   ansible.builtin.set_fact:
     _files_list: "{{ _files_list | reverse | unique(attribute='dest', case_sensitive=true) | reverse | list }}"
+
+# A user could link a directory in their home to anywhere, and root would write behind it. realpath resolves every part of
+# a path, so one that leaves the home comes back as ../something; links within the home are fine
+- name: Check the files in users' homes
+  block:
+    - name: Look up the users' homes
+      ansible.builtin.getent:
+        database: passwd
+      register: __files_passwd
+
+    - name: Resolve the files in each home
+      ansible.builtin.command:
+        argv: "{{ ['realpath', '-m', '--relative-to=' ~ __files_home, '--'] + __files_in_home }}"
+        expand_argument_vars: false
+      vars:
+        __files_in_home: "{{ _files_list | map(attribute='dest') | select('match', (__files_home | regex_escape) ~ '/') | list }}"
+        # Uids 1000 to 59999: regular users, not services, whose homes an admin may have linked elsewhere
+        __files_homes: >-
+          {{ __files_passwd.ansible_facts.getent_passwd.values() | selectattr('1', 'match', '([1-9][0-9]{3}|[1-5][0-9]{4})$')
+             | map(attribute='4') | map('regex_replace', '/+$', '') | select | unique(case_sensitive=true) | list }}
+      loop: "{{ __files_homes }}"
+      loop_control:
+        loop_var: __files_home
+      when: __files_in_home | length > 0
+      register: __files_resolved
+      changed_when: false
+      check_mode: false
+
+    - name: Assert that no file leaves its home
+      ansible.builtin.assert:
+        that: __files_result.stdout_lines | select('match', '[.][.]/') | length == 0
+        fail_msg: >-
+          Symbolic links in {{ __files_result.__files_home }} lead files_list entries out of it, to
+          {{ __files_result.stdout_lines | select('match', '[.][.]/') | join(', ') }}; replace them with real directories
+        quiet: true
+      loop: "{{ __files_resolved.results }}"
+      loop_control:
+        loop_var: __files_result
+        label: "{{ __files_result.__files_home }}"
+      when: __files_result is not skipped
 
 # A failed copy of a new file leaves it world-readable before its owner and mode are set, so check everything the
 # copy needs on the host first
@@ -89,11 +129,11 @@
     - name: Assert the destinations
       ansible.builtin.assert:
         that:
-          - not (_files_is_dir | bool)
-          - not (_files_is_link | bool)
-          - ansible_check_mode or (_files_owner_ok | bool)
-          - ansible_check_mode or (_files_group_ok | bool)
-          - ansible_check_mode or (_files_dir_ok | bool) or (__files_item.create_dirs | default(false) | bool)
+          - not (__files_is_dir | bool)
+          - not (__files_is_link | bool)
+          - ansible_check_mode or (__files_owner_ok | bool)
+          - ansible_check_mode or (__files_group_ok | bool)
+          - ansible_check_mode or (__files_dir_ok | bool) or (__files_item.create_dirs | default(false) | bool)
         fail_msg: >-
           {{ __files_item.dest }} must not be a directory or a symlink, and its owner
           {{ __files_item.owner | default('root') }}, group {{ __files_item.group | default('root') }} and directory
@@ -101,16 +141,16 @@
         quiet: true
       vars:
         # file would follow a link and change its target's owner and mode, copy would replace the link
-        _files_is_dir: "{{ __files_dest.results[__files_index].stat.isdir | default(false) }}"
-        _files_is_link: "{{ __files_dest.results[__files_index].stat.islnk | default(false) }}"
+        __files_is_dir: "{{ __files_dest.results[__files_index].stat.isdir | default(false) }}"
+        __files_is_link: "{{ __files_dest.results[__files_index].stat.islnk | default(false) }}"
         # Numeric owners and groups need no passwd or group entry
-        _files_owner_ok: >-
+        __files_owner_ok: >-
           {{ __files_owner.results[__files_index].rc == 0
              or __files_item.owner | default('root') | string is match('^[0-9]+$') }}
-        _files_group_ok: >-
+        __files_group_ok: >-
           {{ __files_group.results[__files_index].rc == 0
              or __files_item.group | default('root') | string is match('^[0-9]+$') }}
-        _files_dir_ok: "{{ __files_dest_dir.results[__files_index].stat.isdir | default(false) }}"
+        __files_dir_ok: "{{ __files_dest_dir.results[__files_index].stat.isdir | default(false) }}"
       loop: "{{ _files_list }}"
       loop_control:
         loop_var: __files_item

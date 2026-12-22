@@ -1,14 +1,16 @@
 ---
 - name: Create the opencode config directories
-  ansible.builtin.file:
-    path: "{{ opencode_sandbox_home }}/{{ __opencode_sandbox_dir }}"
-    state: directory
-    owner: "{{ opencode_sandbox_user }}"
-    group: "{{ opencode_sandbox_user }}"
-    mode: "0755"
-  loop: [.config, .config/opencode]
-  loop_control:
-    loop_var: __opencode_sandbox_dir
+  ansible.builtin.import_tasks: directories.yml
+
+# copy would write into a directory it points to. Not through the files role, which shows inline content with -v
+- name: Check that opencode.json is not a symlink
+  ansible.builtin.stat:
+    path: "{{ opencode_sandbox_home }}/.config/opencode/opencode.json"
+    follow: false
+    get_checksum: false
+  register: __opencode_sandbox_config_stat
+  failed_when: __opencode_sandbox_config_stat.stat.islnk | default(false)
+  when: opencode_sandbox_config | length > 0
 
 # No diff: the config may hold API keys
 - name: Write the opencode config

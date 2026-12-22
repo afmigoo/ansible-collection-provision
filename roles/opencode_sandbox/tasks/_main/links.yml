@@ -1,4 +1,7 @@
 ---
+- name: Create the opencode config directories
+  ansible.builtin.import_tasks: directories.yml
+
 - name: Stat the shared context
   ansible.builtin.stat:
     path: "{{ opencode_sandbox_home }}/{{ __opencode_sandbox_link.target }}"

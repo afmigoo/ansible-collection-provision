@@ -79,7 +79,7 @@ collections:
     version: main
 ```
 
-Dependencies (`community.general`, `community.crypto`) are installed with it.
+Its dependency, `community.general`, is installed with it.
 
 ## Usage
 

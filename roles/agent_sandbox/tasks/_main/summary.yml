@@ -1,8 +1,24 @@
 ---
+# As the agent and from the private key: root would print whatever file the agent linked id_ed25519.pub to. -P "" and the
+# timeout end what a passphrase or a FIFO would block
 - name: Read the agent SSH public key
-  ansible.builtin.slurp:
-    src: "{{ agent_sandbox_home }}/.ssh/id_ed25519.pub"
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ agent_sandbox_user }}"
+      - --
+      - timeout
+      - "10"
+      - ssh-keygen
+      - -y
+      - -P
+      - ""
+      - -f
+      - "{{ agent_sandbox_home }}/.ssh/id_ed25519"
   register: __agent_sandbox_pubkey
+  changed_when: false
+  check_mode: false
   # Missing in check mode on a new host, where the key isn't generated
   failed_when: false
   when: agent_sandbox_enable_ssh_key | bool
@@ -11,8 +27,4 @@
   ansible.builtin.debug:
     msg:
       - "agent sandbox ready: ssh to {{ inventory_hostname }}, then: sudo -iu {{ agent_sandbox_user }}"
-      - "agent SSH public key (add it to your git hosts): {{ _agent_sandbox_pubkey }}"
-  vars:
-    _agent_sandbox_pubkey: >-
-      {{ (__agent_sandbox_pubkey.content | b64decode | trim)
-         if __agent_sandbox_pubkey.content is defined else 'n/a' }}
+      - "agent SSH public key (add it to your git hosts): {{ __agent_sandbox_pubkey.stdout | default('n/a', true) }}"

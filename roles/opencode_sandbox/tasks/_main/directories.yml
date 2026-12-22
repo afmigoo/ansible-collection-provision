@@ -1,0 +1,21 @@
+---
+# Imported by both parts that write in them, so a run with only one of their tags has it too
+# follow: false fails on a symlink the agent put there instead of changing what it points to; two tasks, since a loop would
+# go on to the second directory after a failed first one
+- name: Create ~/.config
+  ansible.builtin.file:
+    path: "{{ opencode_sandbox_home }}/.config"
+    state: directory
+    owner: "{{ opencode_sandbox_user }}"
+    group: "{{ opencode_sandbox_user }}"
+    mode: "0755"
+    follow: false
+
+- name: Create ~/.config/opencode
+  ansible.builtin.file:
+    path: "{{ opencode_sandbox_home }}/.config/opencode"
+    state: directory
+    owner: "{{ opencode_sandbox_user }}"
+    group: "{{ opencode_sandbox_user }}"
+    mode: "0755"
+    follow: false

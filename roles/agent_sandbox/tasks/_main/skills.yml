@@ -1,4 +1,14 @@
 ---
+# Again, for runs with only the context tag: a symlink here has to fail before anything is written behind it
+- name: Create ~/.agents
+  ansible.builtin.file:
+    path: "{{ agent_sandbox_home }}/.agents"
+    state: directory
+    owner: "{{ agent_sandbox_user }}"
+    group: "{{ agent_sandbox_user }}"
+    mode: "0755"
+    follow: false
+
 # Created even when empty, so claude_sandbox and opencode_sandbox can link to them. follow: false fails on a
 # symlink the agent put there instead of changing what it points to
 - name: Create the shared skills and commands directories
@@ -76,9 +86,9 @@
       ansible.builtin.set_fact:
         _agent_sandbox_stale_skill_files: >-
           {{ _agent_sandbox_stale_skill_files
-             + (__agent_sandbox_result.files | map(attribute='path') | reject('in', _agent_sandbox_expected) | list) }}
+             + (__agent_sandbox_result.files | map(attribute='path') | reject('in', __agent_sandbox_expected) | list) }}
       vars:
-        _agent_sandbox_expected: >-
+        __agent_sandbox_expected: >-
           {{ lookup('community.general.filetree', __agent_sandbox_result.__agent_sandbox_skill.src, wantlist=True)
              | map(attribute='path')
              | map('regex_replace', '^', _agent_sandbox_skill_stage ~ '/' ~ __agent_sandbox_result.__agent_sandbox_skill.name ~ '/')

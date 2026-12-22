@@ -46,8 +46,8 @@
     group: "{{ agent_sandbox_user }}"
     mode: "0700"
 
-# ~/.local/bin: the stock ~/.profile puts it on bash's PATH only when it exists at login.
-# ~/.agents: claude_sandbox and opencode_sandbox check for it
+# follow: false fails on a symlink the agent put there instead of changing what it points to. A loop goes on after a
+# failed item, so what is inside these directories gets its own task
 - name: Create the agent's base directories
   ansible.builtin.file:
     path: "{{ agent_sandbox_home }}/{{ __agent_sandbox_dir }}"
@@ -55,9 +55,20 @@
     owner: "{{ agent_sandbox_user }}"
     group: "{{ agent_sandbox_user }}"
     mode: "0755"
+    follow: false
   loop:
     - .local
-    - .local/bin
+    # claude_sandbox and opencode_sandbox check for it
     - .agents
   loop_control:
     loop_var: __agent_sandbox_dir
+
+# The stock ~/.profile puts it on bash's PATH only when it exists at login
+- name: Create the agent's ~/.local/bin
+  ansible.builtin.file:
+    path: "{{ agent_sandbox_home }}/.local/bin"
+    state: directory
+    owner: "{{ agent_sandbox_user }}"
+    group: "{{ agent_sandbox_user }}"
+    mode: "0755"
+    follow: false

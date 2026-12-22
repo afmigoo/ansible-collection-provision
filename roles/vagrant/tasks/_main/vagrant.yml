@@ -86,10 +86,12 @@
   loop_control:
     loop_var: __vagrant_user
 
+# follow: false fails on a symlink the user put there instead of changing what it points to
 - name: Ensure ~/.vagrant.d exists
   ansible.builtin.file:
     path: "{{ _vagrant_homes[__vagrant_user] }}/.vagrant.d"
     state: directory
+    follow: false
     owner: "{{ __vagrant_user }}"
     group: "{{ __vagrant_user }}"
     mode: "0755"
@@ -98,12 +100,20 @@
     loop_var: __vagrant_user
 
 - name: Install the users' Vagrant defaults
-  ansible.builtin.copy:
-    src: Vagrantfile
-    dest: "{{ _vagrant_homes[__vagrant_user] }}/.vagrant.d/Vagrantfile"
-    owner: "{{ __vagrant_user }}"
-    group: "{{ __vagrant_user }}"
-    mode: "0644"
+  ansible.builtin.include_role:
+    name: afmigoo.provision.files
+    apply:
+      tags: [vagrant, vagrant_install]
+  vars:
+    files_enable: true
+    files_list_merge: false
+    files_list:
+      # role_path would be the files role's here
+      - src: "{{ ansible_parent_role_paths | first }}/files/Vagrantfile"
+        dest: "{{ _vagrant_homes[__vagrant_user] }}/.vagrant.d/Vagrantfile"
+        owner: "{{ __vagrant_user }}"
+        group: "{{ __vagrant_user }}"
+        mode: "0644"
   loop: "{{ vagrant_users }}"
   loop_control:
     loop_var: __vagrant_user
